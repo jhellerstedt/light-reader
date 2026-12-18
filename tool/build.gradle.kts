@@ -4,6 +4,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
+import java.util.Properties
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import javax.net.ssl.SSLContext
@@ -26,6 +27,18 @@ plugins {
 android {
     compileSdk = rootProject.ext["compileSdk"] as Int
 
+    // keystore.properties is local and gitignored, naming a keystore kept outside the repo, so a
+    // sideloaded release build signed with it updates in place. Without the file, release falls back
+    // to the SDK dev key; Light's builder signs nothing here (-DlightSdk.unsigned=true).
+    val ownKeystore = Properties().apply {
+        val file = rootProject.file("keystore.properties")
+        if (file.exists()) file.inputStream().use { load(it) }
+    }
+    val ownStore = ownKeystore.getProperty("storeFile")?.let { path ->
+        File(path).let { if (it.isAbsolute) it else rootProject.file(path) }
+            .also { if (!it.exists()) throw GradleException("keystore.properties names storeFile '$path', which does not exist") }
+    }
+
     signingConfigs {
         create("lightsdkDev") {
             storeFile = file("../light-sdk/sdk/keys/lightsdk-dev.jks")
@@ -34,6 +47,16 @@ android {
             keyPassword = "android"
             enableV3Signing = true
             enableV4Signing = true
+        }
+        if (ownStore != null) {
+            create("own") {
+                storeFile = ownStore
+                storePassword = ownKeystore.getProperty("storePassword")
+                keyAlias = ownKeystore.getProperty("keyAlias")
+                keyPassword = ownKeystore.getProperty("keyPassword")
+                enableV3Signing = true
+                enableV4Signing = true
+            }
         }
     }
 
@@ -52,7 +75,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            signingConfig = signingConfigs.getByName("lightsdkDev")
+            signingConfig = signingConfigs.getByName(if (ownStore != null) "own" else "lightsdkDev")
         }
     }
 

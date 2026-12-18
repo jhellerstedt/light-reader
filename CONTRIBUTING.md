@@ -23,6 +23,20 @@ Light's build plugin enforces these, and Light builds every release from source:
   The Reader opens DRM-free EPUBs only (ADR 0005).
 - Code that scrapes websites instead of using a Catalogue feed (ADR 0001).
 
+## Sideloading your own build
+
+Debug builds use the Light SDK's shared dev key. Release builds use your own key when a gitignored
+`keystore.properties` names one (see `keystore.properties.example`), and the dev key otherwise:
+
+```bash
+./gradlew :tool:assembleRelease
+adb install -r tool/build/outputs/apk/release/tool-release.apk
+```
+
+Builds signed with the same key update in place and keep the Shelf. Neither key matches a build Light
+signed, so switching keys means `adb uninstall com.yarosz.reader` first, which deletes the Tool's files:
+its Books, Places and reading data.
+
 ## Pull requests
 
 - Keep them small and focused; the title becomes the commit subject.
