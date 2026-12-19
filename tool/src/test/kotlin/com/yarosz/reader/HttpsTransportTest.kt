@@ -27,6 +27,8 @@ class HttpsTransportTest {
     private val requested: MutableList<String> = Collections.synchronizedList(mutableListOf())
     private val userAgents: MutableList<String?> = Collections.synchronizedList(mutableListOf())
     private val authorizations: MutableList<String?> = Collections.synchronizedList(mutableListOf())
+    private val methods: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val bodies: MutableList<String> = Collections.synchronizedList(mutableListOf())
     private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
 
     init {
@@ -41,8 +43,18 @@ class HttpsTransportTest {
     /** Answers one connection. A client that hangs up early fails only that connection, never the server. */
     private fun answer(socket: Socket) {
         val reader = socket.getInputStream().bufferedReader()
-        val path = reader.readLine().split(' ')[1]
+        val (method, path) = reader.readLine().split(' ')
         val headers = generateSequence { reader.readLine()?.takeIf { it.isNotEmpty() } }.toList()
+        val length = headers.firstOrNull { it.startsWith("Content-Length:", ignoreCase = true) }?.substringAfter(':')?.trim()?.toInt() ?: 0
+        methods += method
+        bodies += buildString {
+            var bytes = 0
+            while (bytes < length) {
+                val c = reader.read().takeIf { it >= 0 }?.toChar() ?: break
+                append(c)
+                bytes += c.toString().toByteArray().size
+            }
+        }
         userAgents += headers.firstOrNull { it.startsWith("User-Agent:", ignoreCase = true) }?.substringAfter(':')?.trim()
         authorizations += headers.firstOrNull { it.startsWith("Authorization:", ignoreCase = true) }?.substringAfter(':')?.trim()
         requested += path
@@ -107,6 +119,26 @@ class HttpsTransportTest {
         transport.get(url("/a"), elsewhere).use { it.body.readBytes() }
         transport.get(url("/a")).use { it.body.readBytes() }
         assertEquals(listOf(null, null), authorizations.toList())
+    }
+
+    @Test
+    fun `a PUT sends its JSON, the Tool's name and its origin's Sign-in, and returns a redirect as it is`() {
+        val signIn = SignIn("ana", "secret")
+        val signIns = SignIns.NONE.with(url("/").origin, signIn)
+        serve("/api/progress/abc", 200, body = """{"accepted":true}""")
+        serve("/moved", 302, location = "/api/progress/abc")
+        val json = """{"percentage":0.5,"context":{"after":"wörd"}}"""
+        transport.put(url("/api/progress/abc"), json, signIns).use { response ->
+            assertEquals(200, response.status)
+            assertEquals("""{"accepted":true}""", response.body.readBytes().decodeToString())
+        }
+        transport.put(url("/moved"), json, signIns).use { assertEquals(302, it.status) }
+        transport.put(url("/api/progress/abc"), json, SignIns.NONE).use { it.body.readBytes() }
+        assertEquals(listOf("PUT", "PUT", "PUT"), methods.toList())
+        assertEquals(listOf("/api/progress/abc", "/moved", "/api/progress/abc"), requested.toList())
+        assertEquals(listOf(signIn.header, signIn.header, null), authorizations.toList())
+        assertEquals(listOf(USER_AGENT, USER_AGENT, USER_AGENT), userAgents.toList())
+        assertEquals(json, bodies.first())
     }
 
     @Test

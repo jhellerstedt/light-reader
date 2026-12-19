@@ -97,6 +97,8 @@ class ReaderScreen(
         val keepAwake by viewModel.keepAwake.collectAsState()
         val hint by viewModel.readingHint.collectAsState()
         val showsOpening by viewModel.showsOpening.collectAsState()
+        val syncOffer by viewModel.syncOffer.collectAsState()
+        val atEnd by viewModel.atEnd.collectAsState()
         val measurer = rememberTextMeasurer(cacheSize = 0)
         val source = MeasurerSource(LocalDensity.current, LocalFontFamilyResolver.current, LocalLayoutDirection.current)
         LaunchedEffect(measurer) { viewModel.warmUp(measurer) }
@@ -122,6 +124,7 @@ class ReaderScreen(
                     }
                 }
                 hint?.takeIf { reading && frame != null }?.let { step -> key(step) { Guide(step) } }
+                syncOffer?.takeIf { reading && frame != null && !controls && !atEnd && hint == null }?.let { SyncOfferLine(it) }
                 if (reading && controls) Controls()
             }
         }
@@ -321,6 +324,43 @@ class ReaderScreen(
                     progressLine?.let { ProgressText(it, Modifier.weight(1f)) } ?: Spacer(Modifier.weight(1f))
                     FontButton("A+", +1, fontStep)
                 }
+            }
+        }
+    }
+
+    /**
+     * A newer position read on another device (DESIGN.md "Reading"), over the foot of the Page as the controls'
+     * bottom row draws: ruled off above, the offer in Detail and secondary text, then "Go there". A tap on its
+     * blank space does nothing; any turn or the controls take it away.
+     */
+    @Composable
+    private fun SyncOfferLine(offer: SyncOffer) {
+        val background = LightThemeTokens.colors.background
+        val rule = LightThemeTokens.colors.contentSecondary
+        Box(Modifier.fillMaxSize()) {
+            Row(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(background)
+                    .then(TAKES_TAPS)
+                    .drawBehind {
+                        val y = CONTROLS_RULE.toPx() / 2
+                        drawLine(rule, Offset(0f, y), Offset(size.width, y), CONTROLS_RULE.toPx())
+                    }
+                    .padding(start = SIDE_MARGIN, end = SIDE_MARGIN, bottom = TOP_BOTTOM_MARGIN)
+                    .height(48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LightText(
+                    text = syncOfferLine(offer),
+                    variant = LightTextVariant.Detail,
+                    lighten = true,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                ControlButton(SYNC_GO_THERE, enabled = true) { viewModel.goToSynced() }
             }
         }
     }

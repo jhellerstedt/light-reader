@@ -23,6 +23,9 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Time on a Page in the speed tests: a [LineMeasurer] Page at [DEFAULT_FONT_STEP] holds about 600 words, 240 a
@@ -2032,5 +2035,76 @@ class ReaderViewModelTest {
         assertEquals(READING_OPENING, vm.status.value)
         assertEquals(1, vm.book.value!!.spineItems.size)
         assertEquals(before, ReadingStore(dir).load())
+    }
+
+    private val shelf = HttpsUrl.parse("https://shelf.example.org/")!!
+
+    /**
+     * Alice as downloaded from an OPDShelf Catalogue signed in to, whose `/api/progress` answers that [device]
+     * read on to [point], [secondsLater] after now.
+     */
+    private fun syncing(point: SpinePoint, device: String? = "Kobo Libra", secondsLater: Long = 60): Pair<ReaderViewModel, FakeTransport> {
+        val file = File(dir, "alice.epub")
+        val opened = parseEpub(file)
+        ReadingStore(dir).save { ReadingData(books = mapOf(opened.identifier to Book("Alice", "alice.epub", null, finished = false, onShelf = true, source = "${shelf.value}alice.epub"))) }
+        SignInStore(dir, FakeCipher()).save(SignIns.NONE.with(shelf.origin, SignIn("ana", "secret")))
+        PositionSync(dir, FakeTransport(emptyMap()), signIns = { SignIns.NONE }).markOpdshelf(shelf.origin)
+        val sent = opened.syncedPosition(point, emptyList(), 0)
+        val nowS = System.currentTimeMillis() / 1000
+        val doc = partialMd5(file)
+        val answer = """{"current":{"progress":"","percentage":${sent.percentage},"device":${device?.let { "\"$it\"" } ?: "null"},"device_id":"kobo",
+            "context":{"before":${Json.encodeToString(sent.before)},"after":${Json.encodeToString(sent.after)}},"timestamp":${nowS + secondsLater}},"server_time":$nowS}"""
+        val transport = FakeTransport(mapOf("${shelf.value}api/progress/$doc" to Answer(body = answer.toByteArray())))
+        transport.putAnswers["${shelf.value}api/progress/$doc"] = Answer(body = "{}".toByteArray())
+        val owner = ShelfOwner.of(dir) { ShelfOwner(dir, io, transport, signInStore = SignInStore(dir, FakeCipher())) }
+        owner.refresh()
+        settle()
+        val vm = ReaderViewModel(file, owner, null, io, idle) { clock }
+        vm.openBook()
+        settle()
+        vm.bind(LineMeasurer())
+        settle()
+        return vm to transport
+    }
+
+    private val furtherOn by lazy {
+        val text = parseEpub(File("src/test/fixtures/alice.epub")).spineItems[5].text
+        SpinePoint(5, text.indexOf("The").takeIf { it > 0 } ?: text.indexOfFirst { !it.isWhitespace() })
+    }
+
+    @Test
+    fun `a newer position read on another device is offered, and Go there shows it and records it as the Place`() {
+        val (vm, transport) = syncing(furtherOn)
+        assertEquals(SyncOffer(furtherOn, "Kobo Libra", vm.syncOffer.value!!.percent, ahead = true), vm.syncOffer.value)
+        assertEquals(shelf.origin, transport.asked.single().origin)
+        vm.goToSynced()
+        settle()
+        assertNull(vm.syncOffer.value)
+        assertEquals(furtherOn.item, vm.frame.value!!.pass.item)
+        assertTrue(furtherOn.char in vm.frame.value!!.page.start until vm.frame.value!!.page.end)
+        assertEquals(vm.book.value!!.spineItems[5].spineId, stored(vm).place!!.spineId)
+        vm.onAppPause()
+        settle()
+        val pushed = Json.parseToJsonElement(transport.puts.single().second).jsonObject
+        assertEquals(SYNC_DEVICE, pushed.getValue("device").jsonPrimitive.content)
+        assertEquals(SignIn("ana", "secret"), transport.puts.single().third)
+    }
+
+    @Test
+    fun `a position read before the Place was isn't offered`() {
+        assertNull(syncing(furtherOn, secondsLater = -3_600).first.syncOffer.value)
+    }
+
+    @Test
+    fun `a position on the Page showing isn't offered`() {
+        assertNull(syncing(SpinePoint(0, 0)).first.syncOffer.value)
+    }
+
+    @Test
+    fun `an offer from a nameless device says another device, and a turn drops it`() {
+        val (vm, _) = syncing(furtherOn, device = null)
+        assertEquals(SYNC_OTHER_DEVICE, vm.syncOffer.value!!.device)
+        vm.nextPage()
+        assertNull(vm.syncOffer.value)
     }
 }

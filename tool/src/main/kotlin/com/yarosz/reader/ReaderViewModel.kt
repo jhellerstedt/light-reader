@@ -146,9 +146,80 @@ class ReaderViewModel(
      */
     val controls = MutableStateFlow(false)
 
+    /**
+     * A newer position read on another device, which the reading view offers to go to (ADR 0011); null for none.
+     * Any turn, showing the controls or a jump from Contents drops it.
+     */
+    val syncOffer = MutableStateFlow<SyncOffer?>(null)
+
+    /** The Book's itemrefs as its package lists them ([Package.itemrefs]), how OPDShelf names a Spine item. */
+    private var itemrefs: List<String> = emptyList()
+    private var pulling: Job? = null
+    private var pulledAt: Long? = null
+
+    /**
+     * Asks the Book's OPDShelf for a newer position read elsewhere, once the whole Book is in and at most every
+     * [PULL_INTERVAL_MS]: never in a dev-start session, never delaying a Page. A newer read mark sets Finished.
+     */
+    private fun pullSynced() {
+        if (start != null || !loaded || pulling?.isActive == true) return
+        val opened = book.value?.takeIf { it.spineItems.isNotEmpty() } ?: return
+        if (!owner.syncs(opened.identifier)) return
+        pulledAt?.let { if (now() - it < PULL_INTERVAL_MS) return }
+        pulledAt = now()
+        val refs = itemrefs
+        pulling = viewModelScope.launch {
+            val pulled = owner.pullPosition(opened.identifier) ?: return@launch
+            val point = pulled.position?.let { position -> withContext(io) { opened.pointOf(position, refs) } }
+            if (book.value !== opened) return@launch
+            val stored = saver.data.books[opened.identifier] ?: return@launch
+            val localAt = stored.place?.updatedAt ?: 0L
+            if (pulled.markedRead && (pulled.markedAt ?: 0L) > localAt && !stored.finished) stamp(finished = true)
+            val position = pulled.position ?: return@launch
+            if (point == null || (pulled.readAt ?: 0L) <= localAt || onPage(point)) return@launch
+            syncOffer.value = SyncOffer(point, position.device?.takeIf { it.isNotBlank() } ?: SYNC_OTHER_DEVICE,
+                (position.percentage * 100).toInt(), ahead = point > spinePoint.value)
+        }
+    }
+
+    /** Whether [point] is on the Page showing, or is the Place before one shows. */
+    private fun onPage(point: SpinePoint): Boolean = frame.value?.let { shown ->
+        shown.pass.item == point.item && point.char >= shown.page.start && point.char < shown.page.end
+    } ?: (point == spinePoint.value)
+
+    /** Sends the Place and Finished to the Book's OPDShelf, when it syncs; never in a dev-start session. */
+    private fun pushSynced() {
+        if (start != null || !loaded) return
+        val opened = book.value?.takeIf { it.spineItems.isNotEmpty() } ?: return
+        val stored = saver.data.books[opened.identifier] ?: return
+        val place = stored.place ?: return
+        if (!owner.syncs(opened.identifier)) return
+        owner.pushPosition(opened.identifier, opened.syncedPosition(spinePoint.value, itemrefs, place.updatedAt / 1000), stored.finished)
+    }
+
+    /**
+     * "Go there": shows the Page at the offered position and records it as the Place, stamped, leaving the end page.
+     * It clears Finished when the position is in the text, as a jump from Contents does.
+     */
+    fun goToSynced() {
+        val offer = syncOffer.value ?: return
+        syncOffer.value = null
+        stayAwake()
+        val opened = book.value ?: return
+        timer.discard()
+        atEnd.value = false
+        spinePoint.value = offer.point
+        open("sync")
+        publishLines()
+        publishHint()
+        val clears = offer.point < opened.textEnd && saver.data.books[opened.identifier]?.finished == true
+        stamp(finished = if (clears) false else null)
+    }
+
     /** Shows the controls. The reader's latest intent wins: turns still waiting for the whole Book are dropped ([queuedTurns]). */
     fun showControls() {
         stayAwake()
+        syncOffer.value = null
         queuedTurns.clear()
         controls.value = true
         publishHint()
@@ -364,6 +435,7 @@ class ReaderViewModel(
     internal fun shown() {
         showing = true
         openBook()
+        pullSynced()
         stayAwake()
         publishHint()
     }
@@ -452,10 +524,12 @@ class ReaderViewModel(
             unstarted = place == null && opened.spineItems.isNotEmpty()
         }
         bookAt = System.nanoTime()
+        itemrefs = first.opening.pkg.itemrefs
         openingDone(atOnce = opened.spineItems.isEmpty())
         book.value = opened
         if (unstarted) stamp(now = openedAt)
         publishLines()
+        pullSynced()
     }
 
     /**
@@ -488,6 +562,7 @@ class ReaderViewModel(
             placeDirty = false
             stamp(finished = if (clears) false else null, now = dirtyAt)
         }
+        pullSynced()
     }
 
     /**
@@ -591,6 +666,7 @@ class ReaderViewModel(
      */
     fun nextPage() {
         val begun = System.nanoTime()
+        syncOffer.value = null
         hideControls()
         val shown = frame.value ?: return
         if (atEnd.value) return
@@ -618,6 +694,7 @@ class ReaderViewModel(
      */
     fun previousPage() {
         val begun = System.nanoTime()
+        syncOffer.value = null
         hideControls()
         val shown = frame.value ?: return
         if (!loaded && (queuedTurns.isNotEmpty() || shown.page.start == 0)) return waitForBook(::previousPage)
@@ -666,6 +743,7 @@ class ReaderViewModel(
     fun jumpTo(start: SpinePoint) {
         val begun = System.nanoTime()
         stayAwake()
+        syncOffer.value = null
         val opened = book.value ?: return
         val measurer = measurer ?: return
         timer.discard()
@@ -718,15 +796,17 @@ class ReaderViewModel(
         hideControls()
         sleep()
         saver.flush()
+        pushSynced()
     }
 
     override fun onScreenHide(screen: SimpleLightScreen<Unit>) = hidden()
 
-    /** The reading view hiding, for Contents or on leaving: lets the screen go, takes the hint off, and saves. */
+    /** The reading view hiding, for Contents or on leaving: lets the screen go, takes the hint off, saves, and syncs. */
     internal fun hidden() {
         contentsRequest = null
         sleep()
         saver.flush()
+        pushSynced()
     }
 
     override fun onCleared() {

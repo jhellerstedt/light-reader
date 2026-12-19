@@ -28,6 +28,7 @@ class FakeTransport(private val answers: Map<String, Answer>) : Transport {
     val guarded = mutableMapOf<String, SignIn>()
 
     override fun get(url: HttpsUrl, signIns: SignIns): Response {
+        if (offline) throw java.net.ConnectException("offline")
         asked += url
         sent += signIns.at(url)
         guarded[url.value]?.let { if (signIns.at(url) != it) return Response(401, url, 0, ByteArray(0).inputStream()) { closed++ } }
@@ -35,6 +36,20 @@ class FakeTransport(private val answers: Map<String, Answer>) : Transport {
         answer.connectFailure?.let { throw it }
         val body = answer.body.inputStream().let { stream -> answer.readFailureAfter?.let { FailingStream(stream, it) } ?: stream }
         return Response(answer.status, answer.landsAt?.let { HttpsUrl.parse(it) } ?: url, answer.length, body) { closed++ }
+    }
+
+    /** Each PUT's URL, JSON and the Sign-in it sent for its own origin. */
+    val puts = mutableListOf<Triple<HttpsUrl, String, SignIn?>>()
+
+    /** PUT answers by URL; an unknown URL refuses the connection, as does every PUT while [offline]. */
+    val putAnswers = mutableMapOf<String, Answer>()
+    var offline = false
+
+    override fun put(url: HttpsUrl, json: String, signIns: SignIns): Response {
+        if (offline) throw java.net.ConnectException("offline")
+        puts += Triple(url, json, signIns.at(url))
+        val answer = putAnswers[url.value] ?: throw java.net.ConnectException("refused: ${url.value}")
+        return Response(answer.status, url, answer.length, answer.body.inputStream()) { closed++ }
     }
 }
 

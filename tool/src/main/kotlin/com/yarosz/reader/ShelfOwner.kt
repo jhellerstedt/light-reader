@@ -80,6 +80,9 @@ class ShelfOwner(
     private val signInStore: SignInStore = SignInStore(filesDir),
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    /** Reading positions shared with the reader's own OPDShelf (ADR 0011); its state loads with the reading data. */
+    private val positionSync = PositionSync(filesDir, transport, signIns = { signIns }, now = now)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val store = ReadingStore(filesDir)
     val saver = ReadingSaver(scope, io, SAVE_DEBOUNCE_MS, store::save) { Log.w(TAG, "reading data save failed", it) }
@@ -133,7 +136,7 @@ class ShelfOwner(
 
     private val loaded = scope.async(start = CoroutineStart.LAZY) {
         val (fromDisk, start, stored) = withContext(io) { Triple(store.loadSaved(), devStartFile(), noticeStore.load()) }
-        signIns = withContext(io) { signInStore.load() }
+        signIns = withContext(io) { signInStore.load().also { positionSync.load() } }
         saver.loaded(fromDisk ?: ReadingData())
         readSaved = fromDisk != null
         devStart.value = start
@@ -380,7 +383,31 @@ class ShelfOwner(
     suspend fun fetchPage(url: HttpsUrl, search: Boolean = false, trying: SignIn? = null): Fetched<CataloguePage> {
         loaded.await()
         val sent = trying?.let { signIns.with(url.origin, it) } ?: signIns
-        return withContext(io) { fetchPage(transport, url, logFailure, search, sent) }
+        return withContext(io) {
+            fetchPage(transport, url, logFailure, search, sent).also { fetched ->
+                if ((fetched as? Fetched.Ok)?.value?.opdshelf == true) positionSync.markOpdshelf(url.origin)
+            }
+        }
+    }
+
+    /** Whether the Book [identifier]'s reading position syncs: it came from an OPDShelf the reader is signed in to. */
+    fun syncs(identifier: String): Boolean = positionSync.syncs(saver.data.books[identifier]?.source)
+
+    /** OPDShelf's position for the Book [identifier], on [io]; null when it doesn't sync or OPDShelf can't be asked. */
+    suspend fun pullPosition(identifier: String): PulledSync? {
+        loaded.await()
+        val book = saver.data.books[identifier] ?: return null
+        val source = book.source?.takeIf { positionSync.syncs(it) } ?: return null
+        val name = book.file ?: return null
+        return withContext(io) { positionSync.pull(identifier, source, File(filesDir, name)) }
+    }
+
+    /** Sends [position], and [finished], for the Book [identifier] to its OPDShelf, on [io], outliving the screen that asked. */
+    fun pushPosition(identifier: String, position: SyncedPosition, finished: Boolean) {
+        val book = saver.data.books[identifier] ?: return
+        val source = book.source?.takeIf { positionSync.syncs(it) } ?: return
+        val name = book.file ?: return
+        scope.launch(io) { positionSync.push(identifier, source, File(filesDir, name), position, finished) }
     }
 
     /** Fetches the search template an OpenSearch description offers, on [io]. */

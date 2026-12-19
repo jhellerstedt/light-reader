@@ -15,13 +15,15 @@ val SHIPPED_CATALOGUES = listOf(GUTENBERG, STANDARD_EBOOKS_NEW_RELEASES)
 
 /**
  * One fetched page of a Catalogue. [next] is the following page (rel="next"). [search] is how to
- * search the Catalogue; null means it has no search.
+ * search the Catalogue; null means it has no search. [opdshelf]: the feed is an OPDShelf's, whose Books'
+ * reading positions sync (ADR 0011).
  */
 data class CataloguePage(
     val title: String,
     val entries: List<CatalogueEntry>,
     val next: HttpsUrl?,
     val search: CatalogueSearch?,
+    val opdshelf: Boolean = false,
 )
 
 /** How a feed offers search. */

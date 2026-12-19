@@ -4,7 +4,7 @@ package com.yarosz.reader
 const val ABOUT_TITLE = "About"
 const val REPO_URL = "github.com/yarosz/light-reader"
 const val ABOUT_NO_NETWORK =
-    "Reader has no accounts, no service of its own and no tracking. It uses the network only to fetch a Catalogue and download a Book, and reading works fully offline."
+    "Reader has no accounts, no service of its own and no tracking. It uses the network only to fetch a Catalogue, download a Book and, with your own OPDShelf you have signed in to, share where you are in its Books. Reading works fully offline."
 const val ABOUT_KEEP_AWAKE =
     "While you read, the screen stays on until 10 minutes pass without a tap or key press, then follows your phone’s own timeout."
 const val ABOUT_COPY_PROTECTION_HEADING = "Books without copy protection"
