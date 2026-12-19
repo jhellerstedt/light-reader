@@ -350,9 +350,9 @@ class ShelfViewModelTest {
     fun `removing a Book mid-download ends it as removed, never cancelled, and nothing lands`() {
         store("urn:uuid:storm" to book("Stormy Night", source = link.value, file = stormFile))
         lateinit var vm: ShelfViewModel
-        val transport = Transport { url ->
+        val transport = Transport { url, signIns ->
             vm.remove(RowKey.Shelved("urn:uuid:storm"))
-            serving().get(url)
+            serving().get(url, signIns)
         }
         vm = shelf(transport)
         val download = vm.downloadAgain("Stormy Night")

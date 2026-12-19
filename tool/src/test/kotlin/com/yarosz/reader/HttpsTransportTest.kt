@@ -26,6 +26,7 @@ class HttpsTransportTest {
     private val routes = ConcurrentHashMap<String, Canned>()
     private val requested: MutableList<String> = Collections.synchronizedList(mutableListOf())
     private val userAgents: MutableList<String?> = Collections.synchronizedList(mutableListOf())
+    private val authorizations: MutableList<String?> = Collections.synchronizedList(mutableListOf())
     private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
 
     init {
@@ -43,6 +44,7 @@ class HttpsTransportTest {
         val path = reader.readLine().split(' ')[1]
         val headers = generateSequence { reader.readLine()?.takeIf { it.isNotEmpty() } }.toList()
         userAgents += headers.firstOrNull { it.startsWith("User-Agent:", ignoreCase = true) }?.substringAfter(':')?.trim()
+        authorizations += headers.firstOrNull { it.startsWith("Authorization:", ignoreCase = true) }?.substringAfter(':')?.trim()
         requested += path
         val canned = routes[path] ?: Canned(404, null, "")
         val body = canned.body.toByteArray()
@@ -51,8 +53,11 @@ class HttpsTransportTest {
         socket.getOutputStream().apply { write(head.toByteArray()); write(body); flush() }
     }
 
+    /** Every host is this server: a path on another host is served as "/<host><path>". */
     private val transport = HttpsTransport { url ->
-        URL("http://127.0.0.1:${server.localPort}" + url.value.substringAfter("books.example.org")).openConnection() as HttpURLConnection
+        val uri = java.net.URI(url.value)
+        val path = (if (uri.host == "books.example.org") "" else "/" + uri.host) + uri.rawPath.orEmpty().ifEmpty { "/" }
+        URL("http://127.0.0.1:${server.localPort}$path").openConnection() as HttpURLConnection
     }
 
     @AfterTest
@@ -81,6 +86,27 @@ class HttpsTransportTest {
         serve("/b", 200, body = "<feed/>")
         transport.get(url("/a")).use { it.body.readBytes() }
         assertEquals(listOf(USER_AGENT, USER_AGENT), userAgents.toList())
+    }
+
+    @Test
+    fun `a Sign-in goes to its own origin on every hop, and never to another host`() {
+        val signIn = SignIn("ana", "p&ss: wörd")
+        val signIns = SignIns.NONE.with(url("/").origin, signIn)
+        serve("/a", 302, location = "/b")
+        serve("/b", 302, location = "https://cdn.example.net/c")
+        serve("/cdn.example.net/c", 200, body = "<feed/>")
+        transport.get(url("/a"), signIns).use { it.body.readBytes() }
+        assertEquals(listOf("/a", "/b", "/cdn.example.net/c"), requested.toList())
+        assertEquals(listOf(signIn.header, signIn.header, null), authorizations.toList())
+    }
+
+    @Test
+    fun `a request with no Sign-in for its origin sends none`() {
+        serve("/a", 200, body = "<feed/>")
+        val elsewhere = SignIns.NONE.with(HttpsUrl.parse("https://books.example.org:8443/")!!.origin, SignIn("ana", "x"))
+        transport.get(url("/a"), elsewhere).use { it.body.readBytes() }
+        transport.get(url("/a")).use { it.body.readBytes() }
+        assertEquals(listOf(null, null), authorizations.toList())
     }
 
     @Test

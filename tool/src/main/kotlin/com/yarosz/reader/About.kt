@@ -17,7 +17,9 @@ const val ABOUT_LICENSE_READER = "Reader: MIT License, © 2026 Nicolas Yarosz."
 const val ABOUT_LICENSE_LITERATA = "Literata, the typeface of Book text: SIL Open Font License 1.1, © 2017 The Literata Project Authors."
 const val ABOUT_LICENSE_SDK = "Light’s SDK and keyboard: MIT License, © 2026 The Light Phone."
 const val ABOUT_LICENSE_APACHE =
-    "AndroidX, Jetpack Compose, Material Components, Kotlin, kotlinx.coroutines, kotlinx.serialization, Ktor, OkHttp, the UnifiedPush connector, Tink and Guava: Apache License 2.0."
+    "AndroidX, Jetpack Compose, Material Components, Kotlin, kotlinx.coroutines, kotlinx.serialization, Ktor, OkHttp, the UnifiedPush connector, Tink, Guava, Firebase components and Google’s Data Transport: Apache License 2.0."
+const val ABOUT_LICENSE_MLKIT =
+    "ML Kit barcode scanning and Google Play services, which read a Catalogue’s code: ML Kit Terms of Service and Google APIs Terms of Service."
 const val ABOUT_NOTICE_KOTLIN = "Kotlin: Copyright 2010-2024 JetBrains s.r.o and respective authors and developers."
 const val ABOUT_NOTICE_COROUTINES = "kotlinx.coroutines: Copyright 2016-2025 JetBrains s.r.o and contributors."
 const val ABOUT_NOTICE_SERIALIZATION = "kotlinx.serialization: Copyright 2017-2019 JetBrains s.r.o and respective authors and developers."
@@ -46,7 +48,7 @@ val ABOUT_SECTIONS = listOf(
     AboutSection(
         ABOUT_LICENSES_HEADING,
         listOf(
-            ABOUT_LICENSE_READER, ABOUT_LICENSE_LITERATA, ABOUT_LICENSE_SDK, ABOUT_LICENSE_APACHE, ABOUT_NOTICE_KOTLIN,
+            ABOUT_LICENSE_READER, ABOUT_LICENSE_LITERATA, ABOUT_LICENSE_SDK, ABOUT_LICENSE_APACHE, ABOUT_LICENSE_MLKIT, ABOUT_NOTICE_KOTLIN,
             ABOUT_NOTICE_COROUTINES, ABOUT_NOTICE_SERIALIZATION, ABOUT_LICENSE_PROTOBUF, ABOUT_LICENSE_PUBLIC_SUFFIX, ABOUT_LICENSE_TEXTS,
         ),
     ),

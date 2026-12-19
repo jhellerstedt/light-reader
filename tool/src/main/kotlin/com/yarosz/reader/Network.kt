@@ -14,6 +14,7 @@ import java.net.UnknownHostException
 import java.security.cert.CertPathBuilderException
 import java.security.cert.CertPathValidatorException
 import java.security.cert.CertificateException
+import java.util.Base64
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLPeerUnverifiedException
 import org.xml.sax.SAXException
@@ -86,7 +87,7 @@ data object NoHttps : NetworkFailure
 /** The server's TLS certificate isn't trusted: expired, self-signed, or issued for another name. */
 data object UntrustedCertificate : NetworkFailure
 
-/** The server answered with a status outside 2xx, such as 401 for a Catalogue that needs a login. */
+/** The server answered with a status outside 2xx, such as 401 for a Catalogue that needs a Sign-in. */
 data class HttpError(val status: Int) : NetworkFailure
 
 /**
@@ -127,11 +128,52 @@ class Response(
     }
 }
 
+/**
+ * Where a URL's requests go: scheme, host lowercased and port, the default port dropped, so
+ * "https://Books.example.org:443/opds" and "https://books.example.org/b.epub" share one. A Sign-in
+ * is sent only there.
+ */
+val HttpsUrl.origin: String
+    get() {
+        val uri = URI(value)
+        return "https://" + uri.host.lowercase() + if (uri.port != -1 && uri.port != 443) ":${uri.port}" else ""
+    }
+
+/** A Catalogue's username and password, sent as HTTP Basic auth. Never printed: [toString] hides both. */
+class SignIn(val username: String, val password: String) {
+    val header: String get() = "Basic " + Base64.getEncoder().encodeToString("$username:$password".toByteArray(Charsets.UTF_8))
+
+    override fun equals(other: Any?) = other is SignIn && other.username == username && other.password == password
+    override fun hashCode() = 31 * username.hashCode() + password.hashCode()
+    override fun toString() = "SignIn(…)"
+}
+
+/** The Sign-ins the Tool holds, by [origin]. */
+@JvmInline
+value class SignIns(val byOrigin: Map<String, SignIn> = emptyMap()) {
+    /** The Sign-in sent with a request to [url], if its origin has one. */
+    fun at(url: HttpsUrl): SignIn? = byOrigin[url.origin]
+
+    fun with(origin: String, signIn: SignIn) = SignIns(byOrigin + (origin to signIn))
+
+    fun without(origin: String) = SignIns(byOrigin - origin)
+
+    companion object {
+        val NONE = SignIns()
+    }
+}
+
 /** The network, behind one call so tests can replace it. */
 fun interface Transport {
-    /** Starts a GET of [url]. Throws IOException when the server can't be reached. */
-    fun get(url: HttpsUrl): Response
+    /**
+     * Starts a GET of [url], sending the Sign-in [signIns] holds for each hop's origin, so a redirect
+     * to another host carries none. Throws IOException when the server can't be reached.
+     */
+    fun get(url: HttpsUrl, signIns: SignIns): Response
 }
+
+/** A GET with no Sign-in. */
+fun Transport.get(url: HttpsUrl): Response = get(url, SignIns.NONE)
 
 /** A redirect to http://, which the Tool never follows. */
 class InsecureRedirectException(location: String) : IOException("redirected to $location")
@@ -154,13 +196,13 @@ private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
 /**
  * The network over HttpURLConnection. It follows redirects itself, up to [MAX_REDIRECTS], and only
  * to https: one to http:// throws [InsecureRedirectException], and one to any other scheme is
- * returned as its 3xx. Every hop sends [USER_AGENT]. [open] exists so a test can point it at a local
- * server.
+ * returned as its 3xx. Every hop sends [USER_AGENT], and the hop's origin's Sign-in when there is
+ * one. [open] exists so a test can point it at a local server.
  */
 class HttpsTransport(
     private val open: (HttpsUrl) -> HttpURLConnection = { URL(it.value).openConnection() as HttpURLConnection },
 ) : Transport {
-    override fun get(url: HttpsUrl): Response {
+    override fun get(url: HttpsUrl, signIns: SignIns): Response {
         var current = url
         for (hop in 0..MAX_REDIRECTS) {
             val connection = open(current)
@@ -168,6 +210,7 @@ class HttpsTransport(
             connection.readTimeout = READ_TIMEOUT_MS
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("User-Agent", USER_AGENT)
+            signIns.at(current)?.let { connection.setRequestProperty("Authorization", it.header) }
             try {
                 connection.connect()
                 val status = connection.responseCode
@@ -290,22 +333,34 @@ private val URL_IN_TEXT = Regex("""\b[A-Za-z][A-Za-z0-9+.-]*://\S*[^\s.,;:)\]"'>
  * Fetches a Catalogue page. Each failure is logged through [log], with the URL (as [forLog] cuts it)
  * and the status or exception behind it, since the copy the reader sees can't say which server
  * answered or how. [search] marks a search's results or their "More", whose URLs are logged without
- * their path.
+ * their path. [signIns] are the Sign-ins sent ([Transport.get]).
  */
-fun fetchPage(transport: Transport, url: HttpsUrl, log: (String) -> Unit = ::logFeedFailure, search: Boolean = false): Fetched<CataloguePage> =
-    fetch(transport, url, log, search, ::parseFeed)
+fun fetchPage(
+    transport: Transport,
+    url: HttpsUrl,
+    log: (String) -> Unit = ::logFeedFailure,
+    search: Boolean = false,
+    signIns: SignIns = SignIns.NONE,
+): Fetched<CataloguePage> = fetch(transport, url, log, search, signIns, ::parseFeed)
 
 /** The search template from an OpenSearch description, the document a [CataloguePage.search] names; logs a failure as [fetchPage] does. */
-fun fetchSearch(transport: Transport, description: HttpsUrl, log: (String) -> Unit = ::logFeedFailure): Fetched<SearchTemplate> =
-    fetch(transport, description, log, search = false, ::parseOpenSearch)
+fun fetchSearch(transport: Transport, description: HttpsUrl, log: (String) -> Unit = ::logFeedFailure, signIns: SignIns = SignIns.NONE): Fetched<SearchTemplate> =
+    fetch(transport, description, log, search = false, signIns, ::parseOpenSearch)
 
-private fun <T> fetch(transport: Transport, url: HttpsUrl, log: (String) -> Unit, search: Boolean, read: (InputStream, HttpsUrl) -> T?): Fetched<T> {
+private fun <T> fetch(
+    transport: Transport,
+    url: HttpsUrl,
+    log: (String) -> Unit,
+    search: Boolean,
+    signIns: SignIns,
+    read: (InputStream, HttpsUrl) -> T?,
+): Fetched<T> {
     fun failed(reason: FeedFailure, cause: String): Fetched.Failed {
         log("catalogue fetch failed: ${url.forLog(search)}: $cause -> $reason")
         return Fetched.Failed(reason)
     }
     val response = try {
-        transport.get(url)
+        transport.get(url, signIns)
     } catch (e: UnknownHostException) {
         return failed(NoSuchHost, exceptionForLog(e, search))
     } catch (e: IOException) {

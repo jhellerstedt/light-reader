@@ -65,7 +65,8 @@ const val IMPORT_WAITS = 6
  * Those are single renames and deletes; the downloads themselves run on [io]. A landing and a
  * removal also save the reading data at once rather than after the debounce: they are rare, and a
  * screen on top of the Shelf may never see the pause that would flush them. An import lands the
- * same way. [transport], [usableSpace], [rename], [delete] and [now] exist for tests; [rename] and
+ * same way. The Catalogues' Sign-ins live apart from the reading data, in [signInStore] (ADR 0010).
+ * [transport], [usableSpace], [rename], [delete], [signInStore] and [now] exist for tests; [rename] and
  * [delete] are an import's moves and deletions of uploaded files.
  */
 class ShelfOwner(
@@ -76,6 +77,7 @@ class ShelfOwner(
     private val usableSpace: () -> Long = filesDir::getUsableSpace,
     private val rename: (File, File) -> Boolean = File::renameTo,
     private val delete: (File) -> Boolean = File::delete,
+    private val signInStore: SignInStore = SignInStore(filesDir),
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -94,7 +96,12 @@ class ShelfOwner(
     val devStart = MutableStateFlow<DevStart?>(null)
 
     /** Deletes a killed process's partial downloads when first used, which is off the main thread. */
-    private val downloader by lazy { Downloader(transport, filesDir) }
+    private val downloader by lazy { Downloader(transport, filesDir, signIns = { signIns }) }
+
+    /** The Catalogues' Sign-ins, loaded with the reading data and changed on the main thread. */
+    @Volatile
+    private var signIns = SignIns.NONE
+    private val signInSaves = Any()
     private val downloads = mutableMapOf<HttpsUrl, Download>()
     private val running = mutableMapOf<HttpsUrl, Running>()
 
@@ -126,6 +133,7 @@ class ShelfOwner(
 
     private val loaded = scope.async(start = CoroutineStart.LAZY) {
         val (fromDisk, start, stored) = withContext(io) { Triple(store.loadSaved(), devStartFile(), noticeStore.load()) }
+        signIns = withContext(io) { signInStore.load() }
         saver.loaded(fromDisk ?: ReadingData())
         readSaved = fromDisk != null
         devStart.value = start
@@ -364,24 +372,62 @@ class ShelfOwner(
         }
     }
 
-    /** Fetches a Catalogue page on [io]; [search] marks a search's results or their "More" ([fetchPage]). */
-    suspend fun fetchPage(url: HttpsUrl, search: Boolean = false): Fetched<CataloguePage> = withContext(io) { fetchPage(transport, url, logFailure, search) }
+    /**
+     * Fetches a Catalogue page on [io], with the Sign-ins held; [search] marks a search's results or
+     * their "More" ([fetchPage]). [trying] is a Sign-in being tried for [url]'s origin, sent in place of
+     * the held one and kept only if the reader signs in with it ([signIn]).
+     */
+    suspend fun fetchPage(url: HttpsUrl, search: Boolean = false, trying: SignIn? = null): Fetched<CataloguePage> {
+        loaded.await()
+        val sent = trying?.let { signIns.with(url.origin, it) } ?: signIns
+        return withContext(io) { fetchPage(transport, url, logFailure, search, sent) }
+    }
 
     /** Fetches the search template an OpenSearch description offers, on [io]. */
-    suspend fun fetchSearch(description: HttpsUrl): Fetched<SearchTemplate> = withContext(io) { fetchSearch(transport, description, logFailure) }
+    suspend fun fetchSearch(description: HttpsUrl): Fetched<SearchTemplate> {
+        loaded.await()
+        val sent = signIns
+        return withContext(io) { fetchSearch(transport, description, logFailure, sent) }
+    }
+
+    /** Keeps [signIn] as the Sign-in for [url]'s origin, replacing one held, and saves it at once. */
+    fun signIn(url: HttpsUrl, signIn: SignIn) = changeSignIns { it.with(url.origin, signIn) }
 
     /** Puts [catalogue] on the list of Catalogues, or back on it, and saves at once. */
-    fun addCatalogue(catalogue: Catalogue) = changeCatalogues { it.withCatalogue(catalogue, now()) }
+    fun addCatalogue(catalogue: Catalogue) = changeCatalogues({ it.withCatalogue(catalogue, now()) })
 
-    /** Takes the Catalogue at [url] off the list and saves at once; Books added from it stay on the Shelf. */
-    fun removeCatalogue(url: HttpsUrl) = changeCatalogues { it.withoutCatalogue(url, now()) }
+    /**
+     * Takes the Catalogue at [url] off the list and saves at once; Books added from it stay on the
+     * Shelf. Its origin's Sign-in goes too, unless another listed Catalogue shares that origin.
+     */
+    fun removeCatalogue(url: HttpsUrl) = changeCatalogues({ it.withoutCatalogue(url, now()) }) {
+        val origin = url.origin
+        if (saver.data.catalogueList().none { it.catalogue.url.origin == origin }) changeSignIns { it.without(origin) }
+    }
 
-    private fun changeCatalogues(transform: (ReadingData) -> ReadingData) {
+    /** On the main thread, once loaded: changes the Sign-ins, then saves them on [io]. */
+    private fun changeSignIns(transform: (SignIns) -> SignIns) {
+        scope.launch {
+            loaded.await()
+            val changed = transform(signIns)
+            if (changed == signIns) return@launch
+            signIns = changed
+            withContext(io) {
+                // Saves can run out of order, so each writes the latest Sign-ins, read under the lock.
+                synchronized(signInSaves) {
+                    runCatching { signInStore.save(signIns) }.onFailure { Log.w(TAG, "sign-ins save failed") }
+                }
+            }
+        }
+    }
+
+    private fun changeCatalogues(transform: (ReadingData) -> ReadingData, then: () -> Unit = {}) {
         scope.launch {
             loaded.await()
             saver.change(transform)
             saver.flush()
             publish()
+            then()
         }
     }
 

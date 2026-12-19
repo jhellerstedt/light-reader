@@ -3,9 +3,9 @@
 Reader's release APK, as Light's builder makes it, contains the components below. About, in the Tool,
 lists them in short; this file holds each one's license and notices in full.
 
-Reader leaves out what Light's SDK brings only for its QR code scanner, which Reader never shows: ML Kit
-barcode scanning, CameraX, Google Play services, Firebase components and Google's Data Transport. So none
-of them ships (see "Dependencies" in `DESIGN.md`).
+Reader shows Light's SDK QR code scanner to read a Catalogue's code ("Scan a code"), so what the SDK brings
+for it ships: ML Kit barcode scanning, CameraX (part of AndroidX), Google Play services, Firebase components
+and Google's Data Transport (see "Dependencies" in `DESIGN.md` and ADR 0010).
 
 ## Components
 
@@ -25,6 +25,10 @@ of them ships (see "Dependencies" in `DESIGN.md`).
 | UnifiedPush connector for Android | Apache License 2.0 | UnifiedPush contributors |
 | Tink | Apache License 2.0 | Google LLC |
 | Guava (`ListenableFuture`) | Apache License 2.0 | The Guava Authors |
+| Firebase components (`firebase-components`, `firebase-encoders`) | Apache License 2.0 | Google LLC |
+| Google's Data Transport (`transport-api`, `transport-backend-cct`, `transport-runtime`) | Apache License 2.0 | Google LLC |
+| ML Kit barcode scanning (`com.google.mlkit`, `com.google.android.odml`) | ML Kit Terms of Service (developers.google.com/ml-kit/terms) | Google LLC |
+| Google Play services (`com.google.android.gms`) | Google APIs Terms of Service (developers.google.com/terms) | Google LLC |
 | Protocol Buffers, repackaged inside AndroidX DataStore (with its `.proto` files) | BSD 3-Clause License | © 2008 Google Inc. |
 | Public Suffix List (`PublicSuffixDatabase.list`, from OkHttp) | Mozilla Public License 2.0 | Source: publicsuffix.org |
 

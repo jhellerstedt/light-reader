@@ -19,10 +19,18 @@ class Answer(
  */
 class FakeTransport(private val answers: Map<String, Answer>) : Transport {
     val asked = mutableListOf<HttpsUrl>()
+
+    /** The Sign-in each request in [asked] sent for its own origin. */
+    val sent = mutableListOf<SignIn?>()
     var closed = 0
 
-    override fun get(url: HttpsUrl): Response {
+    /** URLs answered with 401 unless sent this Sign-in. */
+    val guarded = mutableMapOf<String, SignIn>()
+
+    override fun get(url: HttpsUrl, signIns: SignIns): Response {
         asked += url
+        sent += signIns.at(url)
+        guarded[url.value]?.let { if (signIns.at(url) != it) return Response(401, url, 0, ByteArray(0).inputStream()) { closed++ } }
         val answer = answers[url.value] ?: throw java.net.ConnectException("refused: ${url.value}")
         answer.connectFailure?.let { throw it }
         val body = answer.body.inputStream().let { stream -> answer.readFailureAfter?.let { FailingStream(stream, it) } ?: stream }

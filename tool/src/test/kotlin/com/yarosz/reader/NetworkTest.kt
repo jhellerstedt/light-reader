@@ -83,7 +83,7 @@ class NetworkTest {
 
     @Test
     fun `a connect timeout on an upgraded URL is unreachable, since the phone can't say its network is validated`() {
-        val transport = Transport { throw SocketTimeoutException("failed to connect to books.example.org/203.0.113.9 (port 443) after 15000ms") }
+        val transport = Transport { _, _ -> throw SocketTimeoutException("failed to connect to books.example.org/203.0.113.9 (port 443) after 15000ms") }
         val upgraded = HttpsUrl.parse("http://books.example.org/opds")!!
         assertEquals(Fetched.Failed(Unreachable), fetchPage(transport, upgraded))
         assertEquals(Fetched.Failed(Unreachable), fetchSearch(transport, upgraded))

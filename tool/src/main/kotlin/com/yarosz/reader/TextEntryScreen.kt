@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.SimpleLightScreen
@@ -34,7 +35,9 @@ class TextEntryScreen(
 ) : SimpleLightScreen<String>(sealedActivity) {
 
     @Composable
-    override fun Content() {
+    override fun Content() = key(this) {
+        // LightActivity composes every screen at one call site, so one editor replacing another would
+        // otherwise keep its text.
         val keyboardOptions = rememberKeyboardOptions()
         val state = rememberTextFieldState(initial)
         val themeColors by LightThemeController.colors.collectAsState()

@@ -251,6 +251,17 @@ Ordered. Each item ends on its _done-when_.
   `LightActivity.onPause` calls only `onAppPause` while `onResume` calls `onScreenShow`, so a screen
   is never told it is hidden by the phone's screen turning off; Reader counts a pause as the end of
   showing.
+- **Catalogue Sign-in (ADR 0010), on a fork first.** In review on the fork (`feat/catalogue-sign-in`): a
+  Catalogue that answers 401 asks for a username and password, sent as HTTP Basic only to its origin,
+  kept only once it works, sealed with an Android Keystore key in `catalogue-sign-ins`, apart from
+  `reading-data.json`, and forgotten with the last Catalogue on its origin. "Scan a code" reads
+  OPDShelf's connect code through the SDK's `LightQrCodeScanner`, which brings ML Kit back (release APK
+  5.2 → 28.1 MB). Emulator: a 401 asks, a wrong password is refused, the right one gets through; the
+  scanner opens and asks for the camera; a scan end to end waits for the LP3 against an OPDShelf.
+  Found on the way: the SDK composes every screen at one call site, so one `TextEntryScreen` replacing
+  another kept its text (fixed with `key`). _Blocking upstream:_ ML Kit's Data Transport against ADR
+  0003's "no tracking" (needs a Light scanner without ML Kit), a masked password field, and the
+  Shelf's "needs a login" row, which can't sign in itself.
 
 **v1** = N1–N6. **v1.x:** images first (the drop caps' `<img>` inside a `<p>` fixed, then
 `PREFER_IMAGES_EDITION` flipped, with inverted line art), N7, the Standard Ebooks full catalogue if

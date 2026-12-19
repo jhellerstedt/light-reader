@@ -29,6 +29,12 @@ A list of Books the reader can browse and add from, such as Project Gutenberg or
 server. Any Catalogue can be removed, including the ones the Tool ships with.
 _Avoid_: library, store, feed, source
 
+**Sign-in**:
+The username and password a Catalogue asks for, such as the reader's own home server's. It belongs to that
+Catalogue's server, is kept only on this phone, and is never part of the reading data. It is not an account:
+the Tool has none (ADR 0010).
+_Avoid_: login, account, credentials
+
 **Shipped Catalogue**:
 A Catalogue the Tool comes with: Project Gutenberg and Standard Ebooks' new releases. It keeps its own
 name, and is recognised by its address however the reader types it. Removing one is remembered, and the
