@@ -26,7 +26,8 @@ fun pageTitle(catalogue: Catalogue, source: PageSource): String = when (source) 
 sealed interface PageState {
     data object Loading : PageState
 
-    data class Failed(val reason: FeedFailure) : PageState
+    /** The page couldn't be fetched. [signInRejected] when it was a 401 to a Sign-in just tried. */
+    data class Failed(val reason: FeedFailure, val signInRejected: Boolean = false) : PageState
 
     /**
      * A list of entries, as far as it has been paged. [next] is the page "More" fetches, null at the

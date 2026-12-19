@@ -77,7 +77,7 @@ class CatalogueViewModelTest {
 
     private val transport = FakeTransport(answers)
 
-    private fun owner() = ShelfOwner.of(dir) { ShelfOwner(dir, io, transport) { clock } }.also {
+    private fun owner() = ShelfOwner.of(dir) { ShelfOwner(dir, io, transport, signInStore = SignInStore(dir, FakeCipher())) { clock } }.also {
         it.refresh()
         settle()
     }
@@ -182,7 +182,7 @@ class CatalogueViewModelTest {
     }
 
     @Test
-    fun `a Catalogue that needs a login is its own failure`() {
+    fun `a Catalogue that needs a Sign-in is its own failure`() {
         answers[GUTENBERG.url.value] = Answer(status = 401)
         assertEquals(PageState.Failed(HttpError(401)), page(PageSource.Root).state.value)
     }
@@ -453,5 +453,107 @@ class CatalogueViewModelTest {
         settle()
         assertEquals(false, list.offline.value)
         screen.cancel()
+    }
+
+    private val ana = SignIn("ana", "p&ss word")
+    private val heldSignIns get() = SignInStore(dir, FakeCipher()).load()
+
+    @Test
+    fun `a Catalogue that needs a Sign-in asks for one, refuses a wrong one, and keeps only the one that works`() {
+        transport.guarded[home.value] = ana
+        val add = AddCatalogueViewModel(owner())
+        add.typed("books.example.org/opds")
+        settle()
+        assertEquals(AddStatus.NeedsSignIn(rejected = false), add.status.value)
+
+        add.signIn(SignIn("ana", "wrong"))
+        settle()
+        assertEquals(AddStatus.NeedsSignIn(rejected = true), add.status.value)
+        assertEquals(SignIns.NONE, heldSignIns)
+        assertEquals(SHIPPED_CATALOGUES, stored().catalogueList().map { it.catalogue })
+
+        add.signIn(ana)
+        settle()
+        assertEquals(AddStatus.Added, add.status.value)
+        assertEquals(listOf("Home books"), stored().catalogueList().drop(SHIPPED_CATALOGUES.size).map { it.catalogue.name })
+        assertEquals(ana, heldSignIns.at(home))
+        assertTrue(File(dir, "reading-data.json").readText().let { "p&ss" !in it && "\"ana\"" !in it }, "no Sign-in in the reading data")
+    }
+
+    @Test
+    fun `OPDShelf's code adds its Catalogue with its Sign-in in one step`() {
+        val root = url("https://library.example.org")
+        answers[root.value] = Answer(body = """<feed xmlns="http://www.w3.org/2005/Atom"><title>OPDShelf</title></feed>""".toByteArray())
+        transport.guarded[root.value] = ana
+        val add = AddCatalogueViewModel(owner())
+        add.scanned("opdshelf://connect?server=https%3A%2F%2Flibrary.example.org&username=ana&password=p%26ss+word")
+        settle()
+        assertEquals(AddStatus.Added, add.status.value)
+        assertEquals("https://library.example.org", add.address.value)
+        assertEquals(listOf("OPDShelf"), stored().catalogueList().drop(SHIPPED_CATALOGUES.size).map { it.catalogue.name })
+        assertEquals(ana, heldSignIns.at(root))
+        assertEquals(listOf<SignIn?>(ana), transport.sent, "the code's Sign-in was sent with the first request")
+    }
+
+    @Test
+    fun `a code that isn't an address or a Catalogue's code says so`() {
+        val add = AddCatalogueViewModel(owner())
+        add.scanned("opdshelf://connect?username=ana")
+        assertEquals(AddStatus.Failed(FailureCopy(COPY_UNREADABLE, retry = false)), add.status.value)
+    }
+
+    @Test
+    fun `signing in to a listed Catalogue again replaces its Sign-in, and adds nothing`() {
+        transport.guarded[home.value] = ana
+        owner().addCatalogue(Catalogue("Home books", home))
+        settle()
+        val before = stored().catalogues
+        val add = AddCatalogueViewModel(owner())
+        add.scanned("opdshelf://connect?server=https%3A%2F%2Fbooks.example.org%2Fopds&username=ana&password=p%26ss+word")
+        settle()
+        assertEquals(AddStatus.Added, add.status.value)
+        assertEquals(ana, heldSignIns.at(home))
+        assertEquals(before, stored().catalogues)
+    }
+
+    @Test
+    fun `a Catalogue page answering 401 signs in from the page, and the Sign-in goes with its downloads`() {
+        val shelf = Catalogue("Home books", home)
+        owner().addCatalogue(shelf)
+        settle()
+        transport.guarded[home.value] = ana
+        val page = page(PageSource.Root, shelf)
+        assertEquals(PageState.Failed(HttpError(401)), page.state.value)
+        page.load(SignIn("ana", "wrong"))
+        settle()
+        assertEquals(PageState.Failed(HttpError(401), signInRejected = true), page.state.value)
+        page.load(ana)
+        settle()
+        assertIs<PageState.Listing>(page.state.value)
+        assertEquals(ana, heldSignIns.at(home))
+
+        val book = url("https://books.example.org/books/pride.epub")
+        answers[book.value] = Answer(body = pride)
+        transport.guarded[book.value] = ana
+        val result = owner().download(book, "Pride and Prejudice", null)
+        settle()
+        assertIs<DownloadResult.Done>(result.getCompleted())
+        assertEquals(ana, transport.sent.last())
+    }
+
+    @Test
+    fun `removing a Catalogue forgets its origin's Sign-in once no other Catalogue shares it`() {
+        val opds = Catalogue("Home books", home)
+        val other = Catalogue("Home, by author", url("https://books.example.org/opds/authors"))
+        owner().addCatalogue(opds)
+        owner().addCatalogue(other)
+        owner().signIn(home, ana)
+        settle()
+        owner().removeCatalogue(opds.url)
+        settle()
+        assertEquals(ana, heldSignIns.at(home))
+        owner().removeCatalogue(other.url)
+        settle()
+        assertEquals(SignIns.NONE, heldSignIns)
     }
 }

@@ -14,7 +14,7 @@ class CatalogueCopyTest {
             NoHttps to FailureCopy("This Catalogue needs an https:// address.", retry = false),
             HttpError(500) to FailureCopy("This Catalogue isn't responding properly. Try again later.", retry = true),
             HttpError(404) to FailureCopy("This Catalogue isn't responding properly. Try again later.", retry = true),
-            HttpError(401) to FailureCopy("This Catalogue needs a username and password. Sign-in isn't supported yet.", retry = false),
+            HttpError(401) to FailureCopy("This Catalogue needs a username and password.", retry = false),
             Unreadable to FailureCopy("This address isn't a Catalogue the Reader can open.", retry = false),
             UntrustedCertificate to FailureCopy("This connection isn't trusted. If you're on public Wi-Fi, sign in to it, then try again.", retry = true),
         )
@@ -66,6 +66,7 @@ class CatalogueCopyTest {
             COPY_UNREACHABLE, COPY_NO_SUCH_HOST, COPY_NO_HTTPS, COPY_HTTP_ERROR, COPY_NEEDS_SIGN_IN, COPY_UNREADABLE, COPY_UNTRUSTED,
             COPY_UNTRUSTED_SELF_HOSTED, COPY_NOT_AN_EPUB, COPY_COPY_PROTECTED, COPY_FIND_WITHOUT_COPY_PROTECTION, COPY_DISK_FULL, CATALOGUES_OFFLINE,
             CATALOGUES_CONFIRM_REMOVE, ADD_CATALOGUE_DUPLICATE, CATALOGUES_ADD, DETAIL_ADD, DETAIL_ON_SHELF,
+            COPY_SIGN_IN_REJECTED, SCAN_CODE_TITLE,
         )
         val lower = Regex("\\b(book|shelf|catalogue)s?\\b")
         sentences.forEach { assertTrue(lower.find(it) == null, it) }

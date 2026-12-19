@@ -372,7 +372,7 @@ Catalogue list's Edit needs no such rule: while editing, its only way out is bac
 failures (Unreachable, HttpError other than 401, DiskError, and UntrustedCertificate, D15) leave a
 row: "download failed · tap to retry", or the offline form (below). An untrusted certificate is retryable because public
 Wi-Fi intercepts TLS until the reader signs in to it. Permanent failures (CopyProtected, NotAnEpub,
-and also NoHttps and a 401, which a retry can't fix, since sign-in doesn't exist) of a download from a
+and also NoHttps and a 401, which a retry can't fix; signing in happens on a Catalogue page) of a download from a
 Catalogue show their copy on the Book's
 detail page and add nothing to the Shelf. A copy-protected Book must never become a row that can't be read. When
 downloading a missing file again from the Shelf fails for good, the Book's row says why ("can't
@@ -530,6 +530,19 @@ Catalogue follows the field: "Add back Project Gutenberg", "Add back Standard Eb
 One tap adds it back, with no confirmation. Typing a removed shipped Catalogue's address adds it back
 too.
 
+**Sign-in** (ADR 0010). A Catalogue that answers 401, when added or on a page, shows its failure line
+then a "Sign in" row. It opens the SDK's editor twice: "Username" with "Next", then "Password" with
+"Sign in"; back from either gives nothing. The password shows while typed (the SDK's editor can't
+mask it). The address or page is fetched again with it, and only a Sign-in that works is kept, for
+the Catalogue's origin; a wrong one reads "That username and password didn't work.". Adding an
+address already on the list with a Sign-in keeps the Sign-in rather than reading Duplicate, so a
+changed password is fixed by adding the Catalogue again. "Scan a code" (always the last row of Add a
+Catalogue) opens the SDK's `LightQrCodeScanner`, titled "Scan a Catalogue's code", which asks for the
+camera the first time. An OPDShelf code (`opdshelf://connect?server=…&username=…&password=…`) fills
+in the address and Sign-in and adds at once; any other code is taken as an address. A code that is
+neither reads Unreadable. "More" and a search that answer 401 show the copy without "Sign in"; the
+page's own Sign-in covers them.
+
 **Stored.** `reading-data.json` gains `catalogues` (additive, ADR 0002): the reader's last change to
 each Catalogue, `{name, url, removed, updatedAt}`, keyed by the Catalogue's URL in one form. The key
 lowercases the host, drops the default port and the fragment, reads an empty path as "/" and ignores
@@ -617,7 +630,8 @@ a button (the Shelf row's "can't download again · copy-protected" has no pointe
 | NoSuchHost (a typed address, the phone connected) | "Couldn't find that address. Check the spelling." | yes |
 | NoHttps | "This Catalogue needs an https:// address." | no |
 | HttpError | "This Catalogue isn't responding properly. Try again later." | yes |
-| HttpError 401 | "This Catalogue needs a username and password. Sign-in isn't supported yet." | no |
+| HttpError 401 | "This Catalogue needs a username and password.", then a "Sign in" row | no |
+| HttpError 401 to a Sign-in just given | "That username and password didn't work.", then "Sign in" | no |
 | Unreadable | "This address isn't a Catalogue the Reader can open." | no |
 | UntrustedCertificate, shipped Catalogue | "This connection isn't trusted. If you're on public Wi-Fi, sign in to it, then try again." | yes |
 | UntrustedCertificate, the reader's Catalogue | the same, then "A self-hosted Catalogue needs a public certificate." | yes |
@@ -685,15 +699,12 @@ follows "Copy" (above), so it says "copy-protected" and "without copy protection
 
 ## Dependencies
 
-Reader's tool module excludes, from all its configurations, what Light's `sdk:ui` declares only for
-`LightQrCodeScanner`, which Reader never shows: ML Kit (`com.google.mlkit`, `com.google.android.odml`),
-CameraX (`androidx.camera`), and what ML Kit pulls in, Google Play services (`com.google.android.gms`),
-Firebase components (`com.google.firebase`) and Google's Data Transport, its metrics channel
-(`com.google.android.datatransport`). Nothing else in the graph depends on them, and after R8 the
-release APK references none of their classes. Light's builder takes `tool/build.gradle.kts` as it is
-(an exclude is not on its banned-pattern list), so the exclude holds in Light's release build too; it
-takes the release APK from 27.1 MB to 5.2 MB and removes ML Kit's native libraries, its three tflite
-models and its manifest entries (`MlKitInitProvider`, `MlKitComponentDiscoveryService`,
-`TransportBackendDiscovery`, `JobInfoSchedulerService`). The CAMERA permission stays: `sdk:ui`'s own
-manifest declares it, and a Tool can't edit its manifest. Calling `LightQrCodeScanner` would now crash,
-so Reader must never call it; a Tool that needs a scanner drops the exclude.
+"Scan a code" shows Light's `LightQrCodeScanner` (ADR 0010), so Reader ships what `sdk:ui` declares
+for it: ML Kit (`com.google.mlkit`, `com.google.android.odml`), CameraX (`androidx.camera`), and what
+ML Kit pulls in, Google Play services (`com.google.android.gms`), Firebase components
+(`com.google.firebase`) and Google's Data Transport, its metrics channel
+(`com.google.android.datatransport`). With them the release APK is 28.1 MB (5.2 MB when v0.2.0
+excluded them for a Tool that showed no scanner). `tool/lighttool.toml` declares CAMERA, which the
+scanner asks for when it first opens. A scanner without ML Kit needs Light to offer Tools a camera
+frame source or a ZXing-based scanner: CameraX is not on Light's dependency allowlist, and the
+platform camera needs a Context.

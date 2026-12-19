@@ -273,3 +273,19 @@ No room
 Interrupted
 Not saved
 ImportFailure
+
+# Catalogue Sign-in (ADR 0010): SignIn is the glossary's Sign-in, which the matcher doesn't split
+Sign-in
+SignIn
+SignIns
+SignInCipher
+SignInStore
+KeystoreCipher
+ScannedCatalogue
+ScanCodeScreen
+Basic
+Forgotten with its Catalogue
+Typed in plain sight
+That username and password didn't work.
+AndroidX, Jetpack Compose, Material Components, Kotlin, kotlinx.coroutines, kotlinx.serialization, Ktor, OkHttp, the UnifiedPush connector, Tink, Guava, Firebase components and Google’s Data Transport: Apache License 2.0.
+ML Kit barcode scanning and Google Play services, which read a Catalogue’s code: ML Kit Terms of Service and Google APIs Terms of Service.

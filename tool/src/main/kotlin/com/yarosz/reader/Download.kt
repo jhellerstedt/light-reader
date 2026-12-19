@@ -90,7 +90,8 @@ fun File.deleteOrLog() {
  * so a caller can decide on its own thread whether the Book is still wanted. The file is named after
  * the Book's identifier, so downloading a Book again replaces its file. A process killed
  * mid-download leaves its temp file behind; constructing a Downloader deletes such leftovers.
- * [rename], [sync], [usableSpace], and [maxBookBytes] exist so a test can make one fail.
+ * [rename], [sync], [usableSpace], and [maxBookBytes] exist so a test can make one fail. [signIns]
+ * are the Sign-ins each download sends, asked as it starts.
  */
 class Downloader(
     private val transport: Transport,
@@ -99,6 +100,7 @@ class Downloader(
     private val sync: (FileOutputStream) -> Unit = { it.fd.sync() },
     private val usableSpace: () -> Long = dir::getUsableSpace,
     private val maxBookBytes: Long = MAX_BOOK_BYTES,
+    private val signIns: () -> SignIns = { SignIns.NONE },
 ) {
     init {
         val staleBefore = System.currentTimeMillis() - STALE_PART_MS
@@ -126,7 +128,7 @@ class Downloader(
      */
     fun fetch(url: HttpsUrl, fallbackTitle: String, onProgress: (DownloadState.Downloading) -> Unit): Fetch {
         val response = try {
-            transport.get(url)
+            transport.get(url, signIns())
         } catch (e: IOException) {
             return DownloadState.Failed(unreachable(url, e))
         }

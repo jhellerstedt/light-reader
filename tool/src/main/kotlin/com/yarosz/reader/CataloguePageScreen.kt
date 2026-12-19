@@ -52,16 +52,19 @@ class CataloguePageViewModel(
         owner.refresh()
     }
 
-    /** Fetches the page, or fetches it again after a failure. */
-    fun load() {
+    /**
+     * Fetches the page, or fetches it again after a failure. With [signIn], a Sign-in the reader just
+     * gave after a 401, the page is fetched with it, and it is kept for the page's origin once it works.
+     */
+    fun load(signIn: SignIn? = null) {
         if (source is PageSource.Entry || loading?.isActive == true) return
         state.value = PageState.Loading
         loading = viewModelScope.launch {
             state.value = when (val url = pageUrl()) {
                 is Fetched.Failed -> PageState.Failed(url.reason)
-                is Fetched.Ok -> when (val fetched = owner.fetchPage(url.value, search = source is PageSource.Search)) {
-                    is Fetched.Ok -> pageState(fetched.value, source, url.value)
-                    is Fetched.Failed -> PageState.Failed(fetched.reason)
+                is Fetched.Ok -> when (val fetched = owner.fetchPage(url.value, search = source is PageSource.Search, trying = signIn)) {
+                    is Fetched.Ok -> pageState(fetched.value, source, url.value).also { if (signIn != null) owner.signIn(url.value, signIn) }
+                    is Fetched.Failed -> PageState.Failed(fetched.reason, signInRejected = signIn != null && fetched.reason == HttpError(401))
                 }
             }
         }
@@ -127,7 +130,12 @@ class CataloguePageScreen(
         BackScreen(title = pageTitle(catalogue, source), onBack = { goBack() }) {
             when (val shown = state) {
                 PageState.Loading -> SecondaryLine(PAGE_LOADING, rowPadding())
-                is PageState.Failed -> FailureLine(feedFailureCopy(shown.reason, viewModel.shipped), viewModel::load)
+                is PageState.Failed -> if (shown.reason == HttpError(401)) {
+                    FailureText(if (shown.signInRejected) COPY_SIGN_IN_REJECTED else COPY_NEEDS_SIGN_IN, rowPadding())
+                    ListRow(SIGN_IN, null, onClick = { askSignIn(viewModel::load) })
+                } else {
+                    FailureLine(feedFailureCopy(shown.reason, viewModel.shipped)) { viewModel.load() }
+                }
                 is PageState.Listing -> Listing(shown)
                 is PageState.Book -> detail?.let { Detail(shown.entries, it) }
             }

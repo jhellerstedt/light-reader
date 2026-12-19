@@ -54,8 +54,9 @@ class AboutTest {
             ABOUT_LICENSE_SDK to listOf("Light", "keyboard", "The Light Phone"),
             ABOUT_LICENSE_APACHE to listOf(
                 "AndroidX", "Jetpack Compose", "Material Components", "Kotlin", "kotlinx.coroutines", "kotlinx.serialization",
-                "Ktor", "OkHttp", "UnifiedPush", "Tink", "Guava", "Apache License",
+                "Ktor", "OkHttp", "UnifiedPush", "Tink", "Guava", "Firebase components", "Data Transport", "Apache License",
             ),
+            ABOUT_LICENSE_MLKIT to listOf("ML Kit barcode scanning", "Google Play services", "ML Kit Terms of Service", "Google APIs Terms of Service"),
             ABOUT_NOTICE_KOTLIN to listOf("Copyright 2010-2024 JetBrains s.r.o and respective authors and developers"),
             ABOUT_NOTICE_COROUTINES to listOf("Copyright 2016-2025 JetBrains s.r.o and contributors"),
             ABOUT_NOTICE_SERIALIZATION to listOf("Copyright 2017-2019 JetBrains s.r.o and respective authors and developers"),
