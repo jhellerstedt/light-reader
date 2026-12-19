@@ -117,6 +117,12 @@ from Contents puts the Place at the top of the Page the Chapter, or the Part's h
 reader never sees it as a number; the Book simply opens there.
 _Avoid_: position, anchor, offset, location
 
+**Synced position**:
+Where the reader got to in a Book on another device, as the reader's own OPDShelf holds it, and the Place
+this phone sends it in turn. One read later than the Place is offered on the Page, never taken without a
+tap; going there makes it the Place. Only a Book from an OPDShelf Catalogue signed in to has one (ADR 0011).
+_Avoid_: progress (that is the Progress line), remote Place, sync point
+
 **Page**:
 What fits on the screen at the current font size. Recomputed whenever the layout changes; never saved,
 and gone once the reader leaves the Book. A Catalogue's page (one fetch of its list, which "More"

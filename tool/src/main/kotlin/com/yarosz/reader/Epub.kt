@@ -245,6 +245,8 @@ data class SpineRef(val idref: String, val path: String, val linear: Boolean = t
  * What a Book's package document says about it, read without parsing the text. [author] is every
  * non-empty `dc:creator`, joined by ", ", or null when there is none. [nav] is the zip path of its EPUB 3
  * nav document, and [ncx] of the EPUB 2 NCX its Spine's `toc` names, each null when there is none.
+ * [itemrefs] is every `itemref`'s idref in Spine order, whatever its media type or `linear`, which is how
+ * KOReader numbers a Spine item (`DocFragment[n]`, from 1).
  */
 data class Package(
     val identifier: String,
@@ -253,6 +255,7 @@ data class Package(
     val author: String? = null,
     val nav: String? = null,
     val ncx: String? = null,
+    val itemrefs: List<String> = spine.map { it.idref },
 )
 
 /**
@@ -272,7 +275,7 @@ fun readPackage(zip: ZipFile, fallbackTitle: String): Package {
     val author = opf.creators.filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { null }
     val nav = opf.manifest.values.firstOrNull { "nav" in it.properties.split(WHITESPACE_RUN) }?.path
     val ncx = opf.toc?.let { opf.manifest[it] }?.path
-    return Package(bookIdentifier(opf.identifiers, opf.uniqueIdentifier, documents), title, spine, author, nav, ncx)
+    return Package(bookIdentifier(opf.identifiers, opf.uniqueIdentifier, documents), title, spine, author, nav, ncx, opf.spine.map { it.first })
 }
 
 /** The package document the container names, its manifest paths resolved inside the zip. */

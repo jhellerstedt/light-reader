@@ -84,7 +84,14 @@ private class FeedHandler(private val url: HttpsUrl) : DefaultHandler() {
     private var entry: EntryBuilder? = null
     private var text: TextCapture? = null
 
-    fun page(): CataloguePage? = if (isFeed) CataloguePage(title, entries, next, search) else null
+    /** Whether the document declares OPDShelf's namespace ([OPDSHELF_NAMESPACE]), as every OPDShelf feed does. */
+    private var opdshelf = false
+
+    fun page(): CataloguePage? = if (isFeed) CataloguePage(title, entries, next, search, opdshelf) else null
+
+    override fun startPrefixMapping(prefix: String?, uri: String?) {
+        if (uri == OPDSHELF_NAMESPACE) opdshelf = true
+    }
 
     override fun startElement(uri: String, localName: String, qName: String, attrs: Attributes) {
         text?.let {

@@ -205,6 +205,15 @@ reading hides them (a pause in Contents leaves them as they were), and the readi
 without them. Showing them keeps the Page's timing, the time they show counting as time on the Page.
 "Chrome" and "overlay" are not names for them.
 
+**Synced position** (ADR 0011). A Book from the reader's own OPDShelf, signed in to, that was read later
+and further on (or back) on another device shows one line at the foot of the Page, as the controls' bottom
+row draws: a 1 dp rule in secondary text above it, then in Detail and secondary text "Further on Kobo
+Libra, 47%" (or "Earlier on …"; "another device" when the server names none), ellipsised, and "Go there"
+at the row's end, as "A+" is drawn. "Go there" shows the Page at that position and makes it the Place; a
+turn, the controls, or a jump from Contents drop the line, and a tap on its blank space does nothing. It
+never shows with the first-run hint, on the end page, or while the controls show. A Book marked read on
+OPDShelf after its Place was set is Finished.
+
 **Progress line.** The minutes left in the Chapter: the words from the point the Page goes by to the Chapter's
 end (the next Chapter's start, or the end of the Book's text if that comes first), divided by the
 reading speed. A word is a whitespace-separated run of text. The words are indexed once, off the main
@@ -543,6 +552,11 @@ in the address and Sign-in and adds at once; any other code is taken as an addre
 neither reads Unreadable. "More" and a search that answer 401 show the copy without "Sign in"; the
 page's own Sign-in covers them.
 
+**Position sync** (ADR 0011). A Catalogue whose feeds declare OPDShelf's namespace is OPDShelf, and a
+Book downloaded from one signed in to shares its Place and Finished with it: sent when the reading view
+hides or the Tool pauses, asked for once the Book is in (at most every 30 s), offered as a Synced position.
+Nothing on the Catalogues screen changes; a Book from any other Catalogue never syncs.
+
 **Stored.** `reading-data.json` gains `catalogues` (additive, ADR 0002): the reader's last change to
 each Catalogue, `{name, url, removed, updatedAt}`, keyed by the Catalogue's URL in one form. The key
 lowercases the host, drops the default port and the fragment, reads an empty path as "/" and ignores
@@ -673,7 +687,8 @@ follows "Copy" (above), so it says "copy-protected" and "without copy protection
 1. The Tool's name and version, "Reader 0.1.0" (`VERSION_NAME`, which a test keeps equal to
    `versionName` in `tool/lighttool.toml`; a Light Tool can't ask Android for it). Then ADR 0003's
    promise, "Reader has no accounts, no service of its own and no tracking. It uses the network only to
-   fetch a Catalogue and download a Book, and reading works fully offline.", and "While you read, the
+   fetch a Catalogue, download a Book and, with your own OPDShelf you have signed in to, share where you
+   are in its Books. Reading works fully offline." (ADR 0011), and "While you read, the
    screen stays on until 10 minutes pass without a tap or key press, then follows your phone’s own
    timeout." (see "Keep awake"; the 10 minutes are fixed, with no setting).
 2. "Books without copy protection": "Reader opens only Books without copy protection. Copy-protected

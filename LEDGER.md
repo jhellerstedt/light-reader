@@ -1,7 +1,7 @@
 # Ledger
 
 STATUS: N1, the release path, P (Paginator v2), N2 (reading data store) and N3 (Shelf + Catalogues) done, the code renamed to the glossary, and N4 (Chapters + Progress) done, released as v0.1.0; N5 (Reading controls) done (#40–#46), released as v0.2.0; N6 (measurement) in review: `perf.sh` fixed and extended (#48), dev-start after the splash (#49), and the lazy open (ADR 0009, `feat/lazy-parse`); next is images, the drop caps' `<img>` inside a `<p>` first
-LAST SESSION: 2026-10-03
+LAST SESSION: 2026-12-19
 
 ## v1 user flow
 
@@ -261,7 +261,19 @@ Ordered. Each item ends on its _done-when_.
   Found on the way: the SDK composes every screen at one call site, so one `TextEntryScreen` replacing
   another kept its text (fixed with `key`). _Blocking upstream:_ ML Kit's Data Transport against ADR
   0003's "no tracking" (needs a Light scanner without ML Kit), a masked password field, and the
-  Shelf's "needs a login" row, which can't sign in itself.
+  Shelf's "needs a login" row, which can't sign in itself. LP3: a scan of OPDShelf's code signs in
+  and adds it.
+- **Progress sync with OPDShelf (ADR 0011), on the fork, stacked on the Sign-in** (`feat/opdshelf-sync`).
+  A Book from an OPDShelf Catalogue signed in to (known by its feeds' namespace, remembered in
+  `catalogue-sync.json`) sends its Place and Finished to `/api/progress` and `/api/marks` when the
+  reading view hides or the Tool pauses, queued when offline, and asks for the Synced position once
+  the Book is in; a newer one is offered at the foot of the Page ("Further on Kobo Libra, 47%", "Go
+  there"). Positions are found by their context text, KOReader's `DocFragment[N]` counting every
+  itemref (`Package.itemrefs`). About's promise line and ADR 0003 amended. Found on the way: a
+  position with only text before it landed on the space after it (the property test caught it). An
+  OPDShelf Catalogue added before this build is known as one only once one of its feeds is fetched
+  again: browse it once. _Open:_ a pull only on open and on return within the Tool (not on a timer),
+  and no offer on the Shelf.
 
 **v1** = N1–N6. **v1.x:** images first (the drop caps' `<img>` inside a `<p>` fixed, then
 `PREFER_IMAGES_EDITION` flipped, with inverted line art), N7, the Standard Ebooks full catalogue if

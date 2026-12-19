@@ -170,6 +170,12 @@ fun interface Transport {
      * to another host carries none. Throws IOException when the server can't be reached.
      */
     fun get(url: HttpsUrl, signIns: SignIns): Response
+
+    /**
+     * PUTs [json] to [url], sending [url]'s origin's Sign-in. Redirects aren't followed: a 3xx is the
+     * answer. Throws IOException when the server can't be reached, or when this transport can't PUT.
+     */
+    fun put(url: HttpsUrl, json: String, signIns: SignIns): Response = throw IOException("PUT isn't supported")
 }
 
 /** A GET with no Sign-in. */
@@ -228,6 +234,29 @@ class HttpsTransport(
             }
         }
         error("unreachable: the last hop returns")
+    }
+
+    override fun put(url: HttpsUrl, json: String, signIns: SignIns): Response {
+        val connection = open(url)
+        connection.connectTimeout = CONNECT_TIMEOUT_MS
+        connection.readTimeout = READ_TIMEOUT_MS
+        connection.instanceFollowRedirects = false
+        connection.requestMethod = "PUT"
+        connection.doOutput = true
+        connection.setRequestProperty("User-Agent", USER_AGENT)
+        connection.setRequestProperty("Content-Type", "application/json")
+        signIns.at(url)?.let { connection.setRequestProperty("Authorization", it.header) }
+        try {
+            val bytes = json.toByteArray(Charsets.UTF_8)
+            connection.setFixedLengthStreamingMode(bytes.size)
+            connection.outputStream.use { it.write(bytes) }
+            val status = connection.responseCode
+            val body = if (status in 200..299) connection.inputStream else connection.errorStream ?: InputStream.nullInputStream()
+            return Response(status, url, connection.contentLengthLong.takeIf { it >= 0 }, body, connection::disconnect)
+        } catch (e: IOException) {
+            connection.disconnect()
+            throw e
+        }
     }
 
     private companion object {

@@ -13,7 +13,7 @@ OPDShelf) and Standard Ebooks' patron feed (ADR 0001) all use it.
   origin send it too.
 - **Kept only once it works.** A Sign-in is tried with the request it is for and stored only when the
   Catalogue accepts it, so a mistyped password is never kept. Signing in again replaces it.
-- **Stored on this phone only, sealed.** `catalogue-logins` in the Tool's files holds every Sign-in, encrypted
+- **Stored on this phone only, sealed.** `catalogue-sign-ins` in the Tool's files holds every Sign-in, encrypted
   with AES-256-GCM under a key in the phone's Android Keystore, which never leaves it. It is never part of
   `reading-data.json`, so never in a backup or an export of it, and never logged. A file that can't be opened
   (data restored to another phone, whose Keystore lacks the key) counts as no Sign-ins: lost, never exposed.
