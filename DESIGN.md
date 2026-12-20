@@ -87,7 +87,7 @@ flush, judged on block kinds, never on window boundaries.
   start, as every Book does: for Standard Ebooks the first of those (Alice opens on its epigraph), as a
   Gutenberg Book opens on its title page, rather than skipping to Chapter I. A trailing run of
   `backmatter` items (colophon, uncopyright, endnotes) is Back matter, listed at the end of Contents. A
-  Book that marks no body matter keeps every Spine item. Spine items with no text are dropped either way.
+  Book that marks no body matter keeps every Spine item. Spine items with no text and no Image are dropped either way.
 - Spine items marked `linear="no"` (auxiliary content, such as a cover wrapper) are skipped, unless a
   table of contents lists them as a Chapter (an entry with none nested under it) or every one is. A
   publisher's EPUB may mark its notes `linear="no"`; listed, they stay, in Spine order, so a contents entry
@@ -106,11 +106,19 @@ flush, judged on block kinds, never on window boundaries.
 - Every piece of text in a kept Spine item reaches a Page, except what is never shown: `<head>`,
   `<script>`, `<style>`, `<svg>`, `<math>`, `<noscript>`, `<template>`, and any element marked `hidden` or
   `aria-hidden="true"`, with everything in them. The known blocks are paragraphs, headings, list items,
-  definition terms and descriptions, figure captions and `<pre>`; an image's alt text is a caption of its
-  own. A known block inside a list item or a definition is a block of its own, so each paragraph of a
-  Standard Ebooks endnote is one. Text outside the known blocks, such as text sitting directly in a
-  `<div>`, is a paragraph of its own up to the next element that isn't inline (an image with no alt text
-  counts as inline). Italic and bold around a block or a run of loose text carry into it.
+  definition terms and descriptions, figure captions and `<pre>`. A known block inside a list item or a
+  definition is a block of its own, so each paragraph of a Standard Ebooks endnote is one. Text outside the
+  known blocks, such as text sitting directly in a `<div>`, is a paragraph of its own up to the next element
+  that isn't inline (an image with no alt text, or a drop cap's, counts as inline). Italic and bold around a
+  block or a run of loose text carry into it.
+- Images (ADR 0012). An `<img>` standing alone, or opening a block before any of its text, is an Image when
+  its source is a JPEG, PNG, GIF or WebP in the manifest whose header gives its size: a block of its own,
+  centred, as wide as the column but never past its own pixels times the density (3 on the LP3), and
+  never taller than a Page, which it then has to itself. A headpiece opening a heading is set before the
+  heading and keeps with it, and a Chapter starting at the heading starts at it. Any other `<img>` is its
+  alt text: inside running text, inline ("THE" from a drop cap's `alt="T"` before "HE"), standing alone,
+  a caption of its own; with none, nothing. The cover is no Image (a Book opens on its text), so its
+  wrapper page, with nothing else, is dropped. A Spine item holding only an Image is kept.
 - A table whose cells hold only inline text is one paragraph with a line per row and its cells joined by
   " · ": a space alone would run the cells together, and aligned spacing doesn't survive proportional
   type. A cell with no text, or only no-break spaces, adds nothing. Rows as lines of one block set the
@@ -168,7 +176,10 @@ until a centre tap shows the controls, but for the first-run hint (below). The s
 columns, margins included: a tap in the left 30% turns back, one in the right 45% turns forward, and one in
 the 25% between shows the controls (`Typesetting.kt`); to a screen reader they are the buttons "Previous
 page", "Show controls" and "Next page". They are there once a Page or the end page shows, and not while the
-controls show. The volume keys turn too, down forward and up back. A Page goes by its start, or, when a
+controls show. Over an Image, the part of it in the centre column opens the Image view instead (below);
+the side columns still turn, so a Page filled by an Image turns as any other. To a screen reader that part
+is the button "Image: " and its alt text, or "Image" when it has none; it isn't there while the controls or
+the first-run hint show. The volume keys turn too, down forward and up back. A Page goes by its start, or, when a
 Chapter starts later in its first line (a table of contents may point mid-line, or at a Part's heading
 right above its first Chapter's), by the last Chapter starting there, so a jump names the Chapter chosen. A
 Page that opens on headings, with no Chapter starting in its first line, goes by the first Chapter starting
@@ -319,6 +330,18 @@ end page, and a tap there doesn't move it on. Never in a dev-start session. The 
 screen reader it is only the line of copy, as plain text, announced as each step appears and too small to
 hide a tap zone's button; while it shows, the two zones its step doesn't point at are disabled buttons, as
 a tap there does nothing.
+
+**Images.** Drawn in greyscale, decoded off the main thread once a band of the Page holds them, the space
+blank until then. In the dark theme line art (a sample 60% or more light and 30% or less mid-tones, as
+an engraving) is inverted, its paper lifted to the black background; a photograph is never inverted. In
+the light theme nothing is inverted (ADR 0012).
+
+**Image view.** A screen of its own over the reading view: `LightTopBar` with back on the left and the
+alt text, if any, in the centre, and the Image under it fitted whole to the rest of the screen, toned as
+on the Page. A pinch zooms it up to 4× and drags it about, kept within its edges; a double tap goes from
+fitted to 2× and back. Back, or system back, returns to the same Page. It's decoded at twice the fitted
+width, or its own width when that is less. The tap opening it counts as a press for "Keep awake"; the
+view itself follows the phone's own timeout.
 
 **Stored.** Every Place write stores `progress` (additive, ADR 0002): the share (0–1) of all the
 Book's characters before the Place, Front matter and Back matter included, to 4 decimals. The Shelf's percent
@@ -589,7 +612,7 @@ are a page of their own.
 **Book detail.** The title, the author, then one action, then the summary only when it is prose (a
 "Key: value" dump such as Gutenberg's is hidden, and so is a summary that only repeats the author).
 One "Add to Shelf" per Book, across the page's Editions, with the download size in secondary text
-beside it ("558 KB"). The page matches the Shelf by source URL, never by title: any of the page's
+beside it ("24.8 MB"). Of Gutenberg's Editions it is the one with images (ADR 0012), the larger download. The page matches the Shelf by source URL, never by title: any of the page's
 download links equal to a stored Book's source is that Book. A miss is harmless, because a landing
 download merges into the Book by `dc:identifier`.
 

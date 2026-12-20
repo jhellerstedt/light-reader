@@ -1,7 +1,7 @@
 # Ledger
 
-STATUS: N1, the release path, P (Paginator v2), N2 (reading data store) and N3 (Shelf + Catalogues) done, the code renamed to the glossary, and N4 (Chapters + Progress) done, released as v0.1.0; N5 (Reading controls) done (#40–#46), released as v0.2.0; N6 (measurement) in review: `perf.sh` fixed and extended (#48), dev-start after the splash (#49), and the lazy open (ADR 0009, `feat/lazy-parse`); next is images, the drop caps' `<img>` inside a `<p>` first
-LAST SESSION: 2026-12-19
+STATUS: N1, the release path, P (Paginator v2), N2 (reading data store) and N3 (Shelf + Catalogues) done, the code renamed to the glossary, and N4 (Chapters + Progress) done, released as v0.1.0; N5 (Reading controls) done (#40–#46), released as v0.2.0; N6 (measurement) in review: `perf.sh` fixed and extended (#48), dev-start after the splash (#49), and the lazy open (ADR 0009, `feat/lazy-parse`); images (ADR 0012) in review on the fork, `feat/images`, stacked on the OPDShelf Sign-in and sync
+LAST SESSION: 2026-12-20
 
 ## v1 user flow
 
@@ -79,9 +79,8 @@ Ordered. Each item ends on its _done-when_.
   the end page sets Finished, and turning back from it, or jumping to a Chapter of the text, clears it. At the
   first release after N2: the upgrade-path test (release N over N-1 with a populated store).
 - **N3 follow-ups.** `ci.sh` checks the size of the alice fixture it pushed, since a host-side cut
-  can still install a truncated file. Images: flip `PREFER_IMAGES_EDITION` in `Catalogue.kt` when
-  images ship. In the images EPUB, drop caps are `<img alt="M">` inside a `<p>`, and the `img` branch
-  only fires outside a block, so the letter is lost; handle it before the flip. The "This Book has no
+  can still install a truncated file. Images: done with the images work below (the drop caps'
+  letters kept, then `PREFER_IMAGES_EDITION` flipped). The "This Book has no
   text." copy fix rides on N4 (below) or the next reading-view change, whichever lands first. A
   connect timeout on a typed http:// address reads NoHttps only on a VALIDATED network, which the SDK
   can't report today, so it is Unreachable; revisit if `LightConnectivity` gains validation.
@@ -274,9 +273,19 @@ Ordered. Each item ends on its _done-when_.
   OPDShelf Catalogue added before this build is known as one only once one of its feeds is fetched
   again: browse it once. _Open:_ a pull only on open and on return within the Tool (not on a timer),
   and no offer on the Shelf.
+- **Images on the Page (ADR 0012), on the fork, stacked on the sync** (`feat/images`). A standalone
+  `<img>`, or one opening a block before its text, is an Image block: one unbreakable line of the layout (a
+  Compose placeholder sized from the file's header at parse time: column width, at most density × its
+  pixels, at most a Page), decoded off the main thread only for the bands drawn (8 kept), greyscale, line
+  art inverted in the dark theme. A headpiece in a heading comes before it and keeps with it; its Chapter
+  starts at the headpiece. Any other `<img>` is its alt text, so drop caps read "THE" again. The cover is
+  skipped; a Spine item of only an Image is kept. A centre-column tap on an Image opens the Image view
+  (fit, pinch to 4×, double tap 2×, back). The placeholder (U+FFFC) is no word and never in the text sent
+  to OPDShelf. `PREFER_IMAGES_EDITION` is true. Emulator: Pride and Prejudice's images Edition shows its
+  plates and headpieces inverted on black, and the Image view zooms and returns. _Open:_ `mise run perf`
+  on an illustrated Book on the LP3; the LP3's light theme on a photograph.
 
-**v1** = N1–N6. **v1.x:** images first (the drop caps' `<img>` inside a `<p>` fixed, then
-`PREFER_IMAGES_EDITION` flipped, with inverted line art), N7, the Standard Ebooks full catalogue if
+**v1** = N1–N6. **v1.x:** images (in review, above), N7, the Standard Ebooks full catalogue if
 granted, LAN Catalogues (first verify whether a Tool can set its own network-security config; the
 plugin generates the manifest, so it likely needs Light; then a Light SDK discussion asking for opt-in
 cleartext on user-entered LAN Catalogues). **v2:** offline tap-a-word dictionary; a candidate: sync,

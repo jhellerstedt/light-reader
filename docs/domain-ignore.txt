@@ -306,3 +306,15 @@ What is sent
 Further on
 Earlier on
 Light Phone III
+
+# Images (ADR 0012): decoding, placement and the Image view. ImageScreen follows the SDK's LightScreen, as
+# in N3c; the Image view is a UI surface in DESIGN.md.
+DecodedImage
+PlacedImage
+LimitedStream
+ImageScreen
+Image view
+Decoded when drawn
+Monochrome
+Text stays text
+What is a picture

@@ -71,7 +71,7 @@ class CatalogueTest {
     }
 
     @Test
-    fun `a Gutenberg Book page offers each edition, and one Add to Shelf picks the no-images EPUB`() {
+    fun `a Gutenberg Book page offers each edition, and one Add to Shelf picks the images EPUB`() {
         val page = fixture("gutenberg-1342.xml", "https://www.gutenberg.org/ebooks/1342.opds")
         val (noImages, images) = page.entries
         assertEquals(listOf("Jane Austen"), images.authors)
@@ -80,10 +80,11 @@ class CatalogueTest {
         assertEquals(24835578L, images.download?.length)
         assertEquals("application/epub+zip", images.download?.type)
         val best = bestDownload(page.entries)
-        assertEquals("https://www.gutenberg.org/ebooks/1342.epub.noimages", best?.url?.value)
-        assertEquals(558381L, best?.length)
-        assertEquals("558 KB", formatSize(best!!.length!!))
-        assertEquals("https://www.gutenberg.org/ebooks/1342.epub3.images", bestAcquisition(page.entries.flatMap { it.acquisitions }, preferImages = true)?.url?.value)
+        assertEquals("https://www.gutenberg.org/ebooks/1342.epub3.images", best?.url?.value)
+        assertEquals(24835578L, best?.length)
+        assertEquals("24.8 MB", formatSize(best!!.length!!))
+        assertEquals("558 KB", formatSize(noImages.download!!.length!!))
+        assertEquals("https://www.gutenberg.org/ebooks/1342.epub.noimages", bestAcquisition(page.entries.flatMap { it.acquisitions }, preferImages = false)?.url?.value)
         assertEquals(4, images.acquisitions.size)
         assertNull(images.opens)
         assertEquals(NavigationLink("By Austen, Jane…", url("https://www.gutenberg.org/ebooks/author/68.opds")), images.related.first())
@@ -385,23 +386,23 @@ class CatalogueTest {
     }
 
     @Test
-    fun `EPUB beats kepub, no images or unmarked beat images, then EPUB3 beats EPUB2, ties keep feed order`() {
+    fun `without images preferred, EPUB beats kepub, no images or unmarked beat images, then EPUB3 beats EPUB2, ties keep feed order`() {
         val kepub = epub("a.kepub.epub", type = "application/kepub+zip")
         val epub2 = epub("1.epub.images")
         val epub3 = epub("1.epub3.images")
         val noImages = epub("1.epub.noimages", "EPUB (no images)")
         val plain = epub("1.epub")
         val titled3 = epub("download?id=1", "EPUB 3")
-        assertEquals(plain, bestAcquisition(listOf(kepub, plain)))
-        assertEquals(kepub, bestAcquisition(listOf(kepub, epub("k.azw3", type = "application/x-mobipocket-ebook"))))
-        assertEquals(noImages, bestAcquisition(listOf(epub3, epub2, noImages)))
-        assertEquals(epub3, bestAcquisition(listOf(epub2, epub3)))
-        assertEquals(titled3, bestAcquisition(listOf(epub2, titled3)))
-        assertEquals(titled3, bestAcquisition(listOf(noImages, titled3)))
-        assertEquals(noImages, bestAcquisition(listOf(noImages, plain)))
-        assertEquals(plain, bestAcquisition(listOf(plain, noImages)))
-        assertEquals(plain, bestAcquisition(listOf(epub3, plain)))
-        assertEquals(plain, bestAcquisition(listOf(plain, epub("2.epub"))))
+        assertEquals(plain, bestAcquisition(preferImages = false, links = listOf(kepub, plain)))
+        assertEquals(kepub, bestAcquisition(preferImages = false, links = listOf(kepub, epub("k.azw3", type = "application/x-mobipocket-ebook"))))
+        assertEquals(noImages, bestAcquisition(preferImages = false, links = listOf(epub3, epub2, noImages)))
+        assertEquals(epub3, bestAcquisition(preferImages = false, links = listOf(epub2, epub3)))
+        assertEquals(titled3, bestAcquisition(preferImages = false, links = listOf(epub2, titled3)))
+        assertEquals(titled3, bestAcquisition(preferImages = false, links = listOf(noImages, titled3)))
+        assertEquals(noImages, bestAcquisition(preferImages = false, links = listOf(noImages, plain)))
+        assertEquals(plain, bestAcquisition(preferImages = false, links = listOf(plain, noImages)))
+        assertEquals(plain, bestAcquisition(preferImages = false, links = listOf(epub3, plain)))
+        assertEquals(plain, bestAcquisition(preferImages = false, links = listOf(plain, epub("2.epub"))))
         assertNull(bestAcquisition(emptyList()))
     }
 

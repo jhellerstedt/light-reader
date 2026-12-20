@@ -69,11 +69,10 @@ private val EPUB3 = Regex("epub ?3")
 private val NO_IMAGES = Regex("no[ -]?images")
 
 /**
- * Whether an Edition with images beats one without. False until the Reader draws images (v1.x): it
- * shows an image only as its alt text, so the images Edition is a larger download for the same
- * reading (Pride and Prejudice: 25 MB against 558 KB). Flip it when images ship.
+ * Whether an Edition with images beats one without: true, as the Reader draws a Book's pictures on its Pages
+ * (ADR 0012). Gutenberg's images Edition is the larger download (Pride and Prejudice: 25 MB against 558 KB).
  */
-const val PREFER_IMAGES_EDITION = false
+const val PREFER_IMAGES_EDITION = true
 
 /**
  * The one link to download among [links]: EPUB over kepub, then the preferred Edition (without images
