@@ -44,7 +44,7 @@ class CatalogueViewModelTest {
     private fun fixture(name: String) = File("src/test/fixtures/catalogues/$name").readBytes()
 
     private val bookPage = url("https://www.gutenberg.org/ebooks/1342.opds")
-    private val noImages = url("https://www.gutenberg.org/ebooks/1342.epub.noimages")
+    private val edition = url("https://www.gutenberg.org/ebooks/1342.epub3.images")
     private val pride = zipBytes(epubFiles(identifier = "http://www.gutenberg.org/1342", title = "Pride and Prejudice"))
     private val home = url("https://books.example.org/opds")
     private val mistyped = "https://books.nonexistent-host.example"
@@ -54,7 +54,7 @@ class CatalogueViewModelTest {
         GUTENBERG.url.value to Answer(body = fixture("gutenberg-root.xml")),
         "https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads" to Answer(body = fixture("gutenberg-popular.xml")),
         bookPage.value to Answer(body = fixture("gutenberg-1342.xml")),
-        noImages.value to Answer(body = pride),
+        edition.value to Answer(body = pride),
         "https://www.gutenberg.org/catalog/osd-books.xml" to Answer(body = fixture("gutenberg-osd.xml")),
         "https://m.gutenberg.org/ebooks/search.opds/?query=austen" to Answer(body = fixture("gutenberg-popular.xml")),
         home.value to Answer(body = """<feed xmlns="http://www.w3.org/2005/Atom"><title>Home books</title></feed>""".toByteArray()),
@@ -116,7 +116,7 @@ class CatalogueViewModelTest {
         val book = openBook()
         val add = assertIs<DetailAction.Download>(book.detail.value!!.action)
         assertEquals(DETAIL_ADD, add.label)
-        assertEquals("558 KB", formatSize(add.link.length!!))
+        assertEquals("24.8 MB", formatSize(add.link.length!!))
         book.download(add)
         main.scheduler.runCurrent()
         assertEquals(DetailAction.Downloading, book.detail.value!!.action)
@@ -124,14 +124,14 @@ class CatalogueViewModelTest {
         val read = assertIs<DetailAction.Read>(book.detail.value!!.action)
         assertTrue(File(dir, read.file).exists())
         val saved = stored().books.getValue("http://www.gutenberg.org/1342")
-        assertEquals(noImages.value, saved.source)
+        assertEquals(edition.value, saved.source)
         assertEquals("Pride and Prejudice", saved.title)
         assertEquals("Jane Austen", saved.author)
     }
 
     @Test
     fun `a copy-protected Book shows its copy on the detail page and adds nothing to the Shelf`() {
-        answers[noImages.value] = Answer(body = zipBytes(epubFiles() + ("META-INF/rights.xml" to "<rights/>")))
+        answers[edition.value] = Answer(body = zipBytes(epubFiles() + ("META-INF/rights.xml" to "<rights/>")))
         val book = openBook()
         book.download(book.detail.value!!.action as DetailAction.Download)
         settle()
@@ -143,9 +143,9 @@ class CatalogueViewModelTest {
     fun `a removed Book is added back with its Place, and a permanent failure adding it back leaves no row`() {
         val place = Place("c0", 0, 5, "was a", 10)
         ReadingStore(dir).save {
-            ReadingData(books = mapOf("http://www.gutenberg.org/1342" to Book("Pride and Prejudice", null, place, false, onShelf = false, source = noImages.value)))
+            ReadingData(books = mapOf("http://www.gutenberg.org/1342" to Book("Pride and Prejudice", null, place, false, onShelf = false, source = edition.value)))
         }
-        answers[noImages.value] = Answer(body = "not an epub".toByteArray())
+        answers[edition.value] = Answer(body = "not an epub".toByteArray())
         val book = openBook()
         val add = assertIs<DetailAction.Download>(book.detail.value!!.action)
         assertEquals(DetailAction.Download(add.link, DETAIL_ADD, "http://www.gutenberg.org/1342"), add)
@@ -154,7 +154,7 @@ class CatalogueViewModelTest {
         assertEquals(FailureCopy(COPY_NOT_AN_EPUB, retry = false), book.detail.value!!.problem)
         assertEquals(emptyList(), owner().snapshot.value!!.rows)
 
-        answers[noImages.value] = Answer(body = pride)
+        answers[edition.value] = Answer(body = pride)
         val again = openBook()
         again.download(again.detail.value!!.action as DetailAction.Download)
         settle()

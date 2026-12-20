@@ -11,15 +11,34 @@ import org.xml.sax.Attributes
 import org.xml.sax.helpers.AttributesImpl
 import org.xml.sax.helpers.DefaultHandler
 
-enum class BlockKind { Heading, Paragraph, Verse, Caption }
+enum class BlockKind { Heading, Paragraph, Verse, Caption, Image }
 
 enum class Emphasis { Italic, Bold }
 
 /** [start, end) offsets are relative to the owning [Block.text]. */
 data class Span(val start: Int, val end: Int, val emphasis: Emphasis)
 
-/** [headingCaption]: a Caption block the parser split out of the heading after it. */
-data class Block(val kind: BlockKind, val text: String, val spans: List<Span> = emptyList(), val headingCaption: Boolean = false)
+/**
+ * [headingCaption]: a Caption or Image block the parser split out of the heading after it. [image] is an Image
+ * block's picture; its text is [IMAGE_TEXT].
+ */
+data class Block(
+    val kind: BlockKind,
+    val text: String,
+    val spans: List<Span> = emptyList(),
+    val headingCaption: Boolean = false,
+    val image: BookImage? = null,
+)
+
+/**
+ * A picture in a Book (DESIGN.md "What a Book shows"): its file's [path] in the zip, its size in pixels as its
+ * header gives it, and its alt text, null when it has none.
+ */
+data class BookImage(val path: String, val width: Int, val height: Int, val alt: String? = null)
+
+/** An Image block's one character of text: the object replacement character, which the layout swaps for the picture. */
+const val IMAGE_CHAR = '\uFFFC'
+const val IMAGE_TEXT = IMAGE_CHAR.toString()
 
 /** [spineId] is this Spine item's idref; a Place names its Spine item by it (ADR 0002). */
 data class SpineItem(val spineId: String, val blocks: List<Block>) {
@@ -126,7 +145,20 @@ class EpubOpening(file: File, fallbackTitle: String) : Closeable {
     var parsedChars = 0L
         private set
 
-    private fun parsed(i: Int): XhtmlHandler = parsed[i] ?: XhtmlHandler(fragments).also { doc ->
+    /** Each picture's [BookImage] by its zip path, null for one that isn't a picture the Book can show; read once. */
+    private val images = HashMap<String, BookImage?>()
+
+    /** The picture [src] names from the document at [document], without alt text; null when it isn't one ([readImageSize]). */
+    private fun imageAt(document: String, src: String): BookImage? {
+        val path = zipPath(directoryOf(document), src)
+        return images.getOrPut(path) {
+            if (path !in pkg.images) return@getOrPut null
+            val entry = zip.getEntry(path)?.takeIf { it.size <= MAX_IMAGE_BYTES } ?: return@getOrPut null
+            runCatching { zip.getInputStream(entry).use(::readImageSize) }.getOrNull()?.let { (w, h) -> BookImage(path, w, h) }
+        }
+    }
+
+    private fun parsed(i: Int): XhtmlHandler = parsed[i] ?: XhtmlHandler(fragments) { src -> imageAt(documents[i].path, src) }.also { doc ->
         parseUntrusted(zip.open(documents[i].path), doc, MAX_SPINE_ITEM_BYTES)
         parsed[i] = doc
         parsedChars += doc.blocks.sumOf { it.text.length.toLong() }
@@ -246,7 +278,9 @@ data class SpineRef(val idref: String, val path: String, val linear: Boolean = t
  * non-empty `dc:creator`, joined by ", ", or null when there is none. [nav] is the zip path of its EPUB 3
  * nav document, and [ncx] of the EPUB 2 NCX its Spine's `toc` names, each null when there is none.
  * [itemrefs] is every `itemref`'s idref in Spine order, whatever its media type or `linear`, which is how
- * KOReader numbers a Spine item (`DocFragment[n]`, from 1).
+ * KOReader numbers a Spine item (`DocFragment[n]`, from 1). [images] holds the zip path of every manifest
+ * picture a Page can show ([IMAGE_TYPES]), but the cover's: its `cover-image` item, or the one an EPUB 2
+ * `<meta name="cover">` names, which the Book doesn't repeat.
  */
 data class Package(
     val identifier: String,
@@ -256,7 +290,11 @@ data class Package(
     val nav: String? = null,
     val ncx: String? = null,
     val itemrefs: List<String> = spine.map { it.idref },
+    val images: Set<String> = emptySet(),
 )
+
+/** The media types of the pictures a Page shows: the ones Android decodes and EPUB lists as core types. */
+val IMAGE_TYPES = setOf("image/jpeg", "image/png", "image/gif", "image/webp")
 
 /**
  * Reads the package document that the container names. [fallbackTitle] titles a Book whose package
@@ -275,7 +313,10 @@ fun readPackage(zip: ZipFile, fallbackTitle: String): Package {
     val author = opf.creators.filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { null }
     val nav = opf.manifest.values.firstOrNull { "nav" in it.properties.split(WHITESPACE_RUN) }?.path
     val ncx = opf.toc?.let { opf.manifest[it] }?.path
-    return Package(bookIdentifier(opf.identifiers, opf.uniqueIdentifier, documents), title, spine, author, nav, ncx, opf.spine.map { it.first })
+    val images = opf.manifest.filter { (id, item) ->
+        item.mediaType in IMAGE_TYPES && id != opf.coverId && "cover-image" !in item.properties.split(WHITESPACE_RUN)
+    }.values.mapTo(hashSetOf()) { it.path }
+    return Package(bookIdentifier(opf.identifiers, opf.uniqueIdentifier, documents), title, spine, author, nav, ncx, opf.spine.map { it.first }, images)
 }
 
 /** The package document the container names, its manifest paths resolved inside the zip. */
@@ -430,6 +471,7 @@ private class OpfHandler(private val dir: String) : DefaultHandler() {
     val manifest = mutableMapOf<String, ManifestItem>()
     val spine = mutableListOf<Pair<String, Boolean>>() // each itemref's idref, and whether it is linear
     var toc: String? = null
+    var coverId: String? = null // the manifest id an EPUB 2 `<meta name="cover">` names
     var title: String? = null
     var uniqueIdentifier: String? = null
     val identifiers = mutableListOf<Pair<String?, String>>()
@@ -450,6 +492,7 @@ private class OpfHandler(private val dir: String) : DefaultHandler() {
                 }
             }
             "spine" -> toc = attrs.getValue("toc")
+            "meta" -> if (attrs.getValue("name") == "cover" && coverId == null) coverId = attrs.getValue("content")
             "itemref" -> spine += attrs.getValue("idref") to (attrs.getValue("linear")?.trim() != "no")
             "title" -> if (title == null) inTitle = true
             "package" -> uniqueIdentifier = attrs.getValue("unique-identifier")
@@ -535,11 +578,18 @@ private sealed interface HeldEvent {
  */
 private fun holdsBlocks(events: List<HeldEvent>): Boolean = events.drop(1).any { event ->
     event is HeldEvent.Start && event.qName.substringAfter(':').lowercase().let { name ->
-        name in BLOCK_ELEMENTS || name == "hgroup" || name == "img" && !event.attrs.getValue("alt").isNullOrBlank()
+        name in BLOCK_ELEMENTS || name == "hgroup" ||
+            name == "img" && (!event.attrs.getValue("alt").isNullOrBlank() || !event.attrs.getValue("src").isNullOrBlank())
     }
 }
 
 private val VERSE_MARKERS = listOf("verse", "poem", "song", "lyrics")
+
+/**
+ * Whether an `<img>`'s [alt] text is a drop cap's: at most two characters, a letter among them ("T", "“I"), so
+ * it reads as text where it stands, never as a picture.
+ */
+internal fun isDropCap(alt: String): Boolean = alt.length <= 2 && alt.any(Char::isLetter)
 
 /** What a block's leading and trailing runs are made of: spaces, no-break spaces, and line breaks. */
 internal val TRIMMED = charArrayOf(' ', '\u00A0', '\n')
@@ -565,8 +615,14 @@ internal val TRIMMED = charArrayOf(' ', '\u00A0', '\n')
  * table is read like a `<div>`, block by block. A table inside a known block adds its rows and cells to
  * that block, a line per row. A `<br>` in a block, and a line break in a `<pre>`, is a line break in the
  * block; other runs of whitespace are one space.
+ *
+ * An `<img>` whose `src` [imageAt] reads as a picture is an Image block when it stands outside a block, or opens
+ * one before any of its text (a chapter's headpiece in its heading, which keeps with that heading), with the ids
+ * waiting for text. Any other `<img>` in a block puts its alt text in the text there, so a drop cap
+ * (`<img alt="T">` before "HE discussion") reads as its letter; [isDropCap] marks an alt of a letter or two as
+ * that, wherever it is. One outside a block with alt text and no picture is a Caption block of the alt text.
  */
-private class XhtmlHandler(private val fragments: Set<String>) : DefaultHandler() {
+private class XhtmlHandler(private val fragments: Set<String>, private val imageAt: (String) -> BookImage? = { null }) : DefaultHandler() {
     val blocks = mutableListOf<Block>()
     var isBodyMatter = false
     var isBackMatter = false
@@ -631,7 +687,9 @@ private class XhtmlHandler(private val fragments: Set<String>) : DefaultHandler(
             skipDepth++
             return
         }
-        val inline = name in INLINE_ELEMENTS || name == "img" && attrs.getValue("alt").isNullOrBlank()
+        val alt = if (name == "img") attrs.getValue("alt")?.replace(WHITESPACE_RUN, " ")?.trim()?.takeIf { it.isNotEmpty() } else null
+        val image = if (name == "img") attrs.getValue("src")?.let(imageAt)?.copy(alt = alt) else null
+        val inline = name in INLINE_ELEMENTS || name == "img" && (alt == null && image == null || alt != null && isDropCap(alt))
         val endsBlock = if (loose) !inline else name in BLOCK_ELEMENTS && blockName in LIST_BLOCKS
         if (kind != null && tableDepth == 0 && endsBlock) finishBlock()
         attrs.getValue("id")?.takeIf { it in fragments }?.let { ids += it }
@@ -659,6 +717,7 @@ private class XhtmlHandler(private val fragments: Set<String>) : DefaultHandler(
                     trimTrailingSpace()
                     text.append('\n')
                 }
+                if (name == "img") imageInBlock(alt, image)
                 emphasisOf(name)?.let { openEmphasis.addLast(it to text.length) }
             }
             name in BLOCK_ELEMENTS -> {
@@ -677,12 +736,44 @@ private class XhtmlHandler(private val fragments: Set<String>) : DefaultHandler(
                 openLoose()
                 startTable()
             }
-            name == "img" -> attrs.getValue("alt")?.takeIf { it.isNotBlank() }?.let {
-                anchor(textBefore)
-                add(Block(BlockKind.Caption, it.trim()))
+            name == "img" -> when {
+                alt != null && isDropCap(alt) -> {
+                    openLoose()
+                    blockDepth++
+                    imageInBlock(alt, null)
+                }
+                image != null -> addImage(image, headingCaption = false)
+                alt != null -> {
+                    anchor(textBefore)
+                    add(Block(BlockKind.Caption, alt))
+                }
             }
             else -> emphasisOf(name)?.let { outerEmphasis.addLast(it) }
         }
+    }
+
+    /**
+     * An `<img>` inside the open block: an Image block before it when it is a picture and the block has no text
+     * yet, kept with a heading it opens; else its alt text, if any, in the text here.
+     */
+    private fun imageInBlock(alt: String?, image: BookImage?) {
+        if (image != null && (alt == null || !isDropCap(alt)) && !hasTextFrom(0)) {
+            addImage(image, headingCaption = kind == BlockKind.Heading && hgroupParts == null)
+            return
+        }
+        alt ?: return
+        if (text.isNotEmpty() && text.last() != ' ' && text.last() != '\n' && !isDropCap(alt)) text.append(' ')
+        if (pending < ids.size) {
+            blockAnchors += pending to text.length
+            pending = ids.size
+        }
+        text.append(alt)
+    }
+
+    /** Adds an Image block of [image] here, the ids waiting for text anchored at it. */
+    private fun addImage(image: BookImage, headingCaption: Boolean) {
+        anchor(textBefore)
+        add(Block(BlockKind.Image, IMAGE_TEXT, headingCaption = headingCaption, image = image))
     }
 
     /**

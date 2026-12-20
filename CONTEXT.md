@@ -106,6 +106,12 @@ auxiliary that the table of contents doesn't list, a Standard Ebooks title page 
 with no text) are left out: they are no Spine item, and no Page shows them.
 _Avoid_: file, chapter
 
+**Image**:
+A picture a Book shows on its Pages, in the flow of its text, such as an illustration or a chapter's
+headpiece. A tap opens it on a screen of its own. The cover is no Image, and a picture that stands for a
+letter (a drop cap) is read as that letter.
+_Avoid_: illustration, figure
+
 ## Reading
 
 **Place**:

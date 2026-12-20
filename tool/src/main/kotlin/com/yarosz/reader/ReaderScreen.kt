@@ -36,7 +36,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -58,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.thelightphone.sdk.LightScreen
 import com.thelightphone.sdk.SealedLightActivity
@@ -257,6 +260,8 @@ class ReaderScreen(
     private fun Reader(measurer: TextMeasurer, source: MeasurerSource) {
         val frame by viewModel.frame.collectAsState()
         val atEnd by viewModel.atEnd.collectAsState()
+        val controls by viewModel.controls.collectAsState()
+        val hint by viewModel.readingHint.collectAsState()
         val colors = LightThemeTokens.colors
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -267,15 +272,48 @@ class ReaderScreen(
             }
             LaunchedEffect(typesetter) { viewModel.bind(typesetter) }
             val shown = frame ?: return@BoxWithConstraints
+            val dark = colors.background.luminance() < 0.5f
             if (atEnd) EndPage() else Canvas(
                 Modifier
                     .fillMaxSize()
-                    .semantics { contentDescription = shown.pass.spineItem.text.substring(shown.page.start, shown.page.end) }
+                    .semantics { contentDescription = shown.pass.spineItem.text.substring(shown.page.start, shown.page.end).replace(IMAGE_CHAR, ' ') }
             ) {
-                drawPage(shown, colors.content)
+                drawPage(shown, colors.content, dark) { viewModel.images.get(it.image, it.width.roundToInt()) }
                 viewModel.drawn(shown)
             }
+            if (!atEnd && !controls && hint == null) ImageTargets(shown, widthPx, pageHeightPx)
         }
+    }
+
+    /**
+     * A button over each picture on the Page where it lies in the centre tap zone (DESIGN.md "Reading"), which
+     * opens it full screen ([ImageScreen]) instead of showing the controls, but for the strips at the Page's top
+     * and bottom ([imageTapArea]); the rest of the picture is the side zones', which turn. [contentWidthPx] is the
+     * Page's width, the screen's less its side margins, and [pageHeightPx] its height.
+     */
+    @Composable
+    private fun ImageTargets(shown: Shown<WindowLayout>, contentWidthPx: Int, pageHeightPx: Int) {
+        val density = LocalDensity.current
+        val margin = with(density) { SIDE_MARGIN.toPx() }
+        val screenWidth = contentWidthPx + 2 * margin
+        val left = screenWidth * TAP_BACK_WIDTH - margin
+        val right = screenWidth * (TAP_BACK_WIDTH + TAP_CONTROLS_WIDTH) - margin
+        for ((placed, rect) in shown.imagesOnPage()) {
+            val area = imageTapArea(rect, left, right, pageHeightPx.toFloat()) ?: continue
+            Box(
+                Modifier
+                    .offset { IntOffset(area.left.roundToInt(), area.top.roundToInt()) }
+                    .size(with(density) { area.width.toDp() }, with(density) { area.height.toDp() })
+                    .semantics { contentDescription = imageLabel(placed.image) }
+                    .lightClickable(hapticsEnabled = false, role = Role.Button) { openImage(placed.image) }
+            )
+        }
+    }
+
+    /** Shows [image] full screen; back returns to the Page as it was. */
+    private fun openImage(image: BookImage) {
+        viewModel.stayAwake()
+        navigateTo({ ImageScreen(it, viewModel.images, image) })
     }
 
     /**
@@ -466,17 +504,53 @@ private fun ProgressText(line: ProgressLine, modifier: Modifier) {
     }
 }
 
-/** Draws a Page as its bands stacked in order: each its window's layout shifted up by the band's top and clipped to the band's height. */
-private fun DrawScope.drawPage(shown: Shown<WindowLayout>, color: Color) {
+/**
+ * Draws a Page as its bands stacked in order: each its window's layout shifted up by the band's top and clipped to
+ * the band's height, with the pictures on the Page from [picture], toned for a [dark] theme; one not decoded yet is
+ * drawn once it is.
+ */
+private fun DrawScope.drawPage(shown: Shown<WindowLayout>, color: Color, dark: Boolean, picture: (PlacedImage) -> DecodedImage?) {
     var y = 0f
     for (band in shown.page.bands) {
         val layout = checkNotNull(shown.pass.measured(band.window)) { "band on unmeasured window ${band.window}" }
         val height = band.bottom - band.top
         clipRect(top = y, bottom = y + height) {
-            translate(top = y - band.top) { layout.draw(this, color) }
+            translate(top = y - band.top) {
+                layout.draw(this, color)
+                for (placed in layout.images) {
+                    if (placed.top >= band.bottom || placed.top + placed.height <= band.top) continue
+                    picture(placed)?.let { drawBookImage(it, placed.left, placed.top, placed.width, placed.height, dark) }
+                }
+            }
         }
         y += height
     }
+}
+
+/** The pictures on a Page and where each is drawn on it, as [drawPage] stacks its bands, clipped to its band. */
+internal fun Shown<WindowLayout>.imagesOnPage(): List<Pair<PlacedImage, Rect>> {
+    var y = 0f
+    val found = mutableListOf<Pair<PlacedImage, Rect>>()
+    for (band in page.bands) {
+        val layout = pass.measured(band.window) ?: return found
+        for (placed in layout.images) {
+            val top = maxOf(placed.top, band.top)
+            val bottom = minOf(placed.top + placed.height, band.bottom)
+            if (bottom > top) found += placed to Rect(placed.left, y + top - band.top, placed.left + placed.width, y + bottom - band.top)
+        }
+        y += band.bottom - band.top
+    }
+    return found
+}
+
+/**
+ * Where a tap opens the Image drawn at [image] on a Page [pageHeight] tall: the part of it between [left] and
+ * [right], the centre zone, outside the [TAP_CONTROLS_STRIP] at the Page's top and bottom; null when none is.
+ */
+internal fun imageTapArea(image: Rect, left: Float, right: Float, pageHeight: Float): Rect? {
+    val strip = pageHeight * TAP_CONTROLS_STRIP
+    val area = Rect(maxOf(image.left, left), maxOf(image.top, strip), minOf(image.right, right), minOf(image.bottom, pageHeight - strip))
+    return area.takeIf { it.width > 0f && it.height > 0f }
 }
 
 /** Takes the taps on the controls' blocks, so one missing a button does nothing rather than hiding the controls. */

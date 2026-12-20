@@ -12,7 +12,7 @@ class BookDetailTest {
     private val noImages = url("https://www.gutenberg.org/ebooks/1342.epub.noimages")
     private val images = url("https://www.gutenberg.org/ebooks/1342.epub3.images")
 
-    /** Gutenberg's real Pride and Prejudice page: two Editions, one "Add to Shelf" (the no-images EPUB, 558 KB). */
+    /** Gutenberg's real Pride and Prejudice page: two Editions, one "Add to Shelf" (the images EPUB 3, 24.8 MB). */
     private val editions = parseFeed(File("src/test/fixtures/catalogues/gutenberg-1342.xml").inputStream(), url("https://www.gutenberg.org/ebooks/1342.opds"))!!.entries
     private val best = bestDownload(editions)!!
 
@@ -27,7 +27,7 @@ class BookDetailTest {
     @Test
     fun `a Book not on the Shelf offers Add to Shelf for the best Edition`() {
         assertEquals(BookDetail(DetailAction.Download(best, DETAIL_ADD, null), null), detail(snapshot()))
-        assertEquals(noImages, best.url)
+        assertEquals(images, best.url)
     }
 
     @Test

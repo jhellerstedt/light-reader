@@ -190,10 +190,10 @@ class LooseTextTest {
         assertEquals(
             listOf(
                 Block(BlockKind.Paragraph, "bold x", listOf(Span(0, 6, Emphasis.Bold), Span(5, 6, Emphasis.Italic))),
-                Block(BlockKind.Caption, "p"),
+                Block(BlockKind.Caption, "plate"),
                 Block(BlockKind.Paragraph, "tail", listOf(Span(0, 4, Emphasis.Bold))),
             ),
-            blocksOf("<div><b>bold <i>x<img alt=\"p\"/></i> tail</b></div>"),
+            blocksOf("<div><b>bold <i>x<img alt=\"plate\"/></i> tail</b></div>"),
         )
         assertEquals(
             listOf(Block(BlockKind.Paragraph, "Italic words after", listOf(Span(0, 18, Emphasis.Italic)))),

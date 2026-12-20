@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -22,6 +24,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
@@ -36,8 +39,14 @@ private val Literata = FontFamily(
 /** Narrow enough at the default size that the warm-up string hyphenates, so the hyphenator loads too. */
 private const val WARM_UP_WIDTH_PX = 240
 
-/** A window measured at one [LayoutKey]: its lines, for packing, and how to draw it in a colour. */
-class WindowLayout(val lines: List<LineMetrics>, val draw: DrawScope.(Color) -> Unit)
+/**
+ * A window measured at one [LayoutKey]: its lines, for packing, the pictures on them, and how to draw its text in
+ * a colour. The pictures are drawn apart ([drawPage]), from what is decoded.
+ */
+class WindowLayout(val lines: List<LineMetrics>, val images: List<PlacedImage> = emptyList(), val draw: DrawScope.(Color) -> Unit)
+
+/** A picture placed in a window's layout: [image] drawn in [left], [top], [width] × [height], in that layout's pixels. */
+data class PlacedImage(val image: BookImage, val left: Float, val top: Float, val width: Float, val height: Float)
 
 /** Lays windows out for the Reader: a [Typesetter] on the phone, a stand-in in tests, which have no platform text layout. */
 interface WindowMeasurer {
@@ -97,7 +106,23 @@ class Typesetter(
 
     override fun measure(spineItem: SpineItem, window: Window, fontStep: Int): WindowLayout {
         val style = readingStyle(fontStep)
-        val layout = measurer.measure(spineItem.annotate(window, style, captionColor), style, constraints = Constraints(maxWidth = widthPx))
+        val images = (window.firstBlock..window.lastBlock).mapNotNull { i ->
+            spineItem.blocks[i].image?.let { image ->
+                val (w, h) = pageImageSize(image.width, image.height, widthPx, pageHeightPx, source.density.density)
+                Triple(i, image, w to h)
+            }
+        }
+        val placeholders = images.map { (i, _, size) ->
+            val start = spineItem.blockStarts[i] - window.start
+            with(source.density) { AnnotatedString.Range(Placeholder(size.first.toSp(), size.second.toSp(), PlaceholderVerticalAlign.Center), start, start + 1) }
+        }
+        val heights = images.associate { (i, _, size) -> i to with(source.density) { size.second.toSp() } }
+        val layout = measurer.measure(
+            spineItem.annotate(window, style, captionColor, heights),
+            style,
+            placeholders = placeholders,
+            constraints = Constraints(maxWidth = widthPx),
+        )
         val lines = List(layout.lineCount) { i ->
             val start = window.start + layout.getLineStart(i)
             val next = if (i < layout.lineCount - 1) window.start + layout.getLineStart(i + 1) else window.end
@@ -109,7 +134,10 @@ class Typesetter(
                 heading = spineItem.keepsWithNext(start),
             )
         }
-        return WindowLayout(lines) { color -> drawText(layout, color = color) }
+        val placed = images.zip(layout.placeholderRects).mapNotNull { (image, rect) ->
+            rect?.let { PlacedImage(image.second, it.left, it.top, it.width, it.height) }
+        }
+        return WindowLayout(lines, placed) { color -> drawText(layout, color = color) }
     }
 }
 
@@ -127,9 +155,11 @@ fun warmUpMeasurer(measurer: TextMeasurer) {
 /**
  * A window's blocks as styled paragraphs over [SpineItem.windowText]: each block its own paragraph with
  * its kind's style, emphasis spans, and a first-line indent only where [indentsFirstLine] says. A
- * paragraph style covers its block's trailing separator, so the paragraph break falls exactly there.
+ * paragraph style covers its block's trailing separator, so the paragraph break falls exactly there. An
+ * Image block is one line exactly as tall as its picture, by block index in [imageHeights], centred, its one
+ * character never drawn: a placeholder stands in it.
  */
-private fun SpineItem.annotate(window: Window, base: TextStyle, captionColor: Color): AnnotatedString =
+private fun SpineItem.annotate(window: Window, base: TextStyle, captionColor: Color, imageHeights: Map<Int, TextUnit>): AnnotatedString =
     buildAnnotatedString {
         append(windowText(window))
         for (i in window.firstBlock..window.lastBlock) {
@@ -141,11 +171,13 @@ private fun SpineItem.annotate(window: Window, base: TextStyle, captionColor: Co
                 BlockKind.Heading -> ParagraphStyle(textAlign = TextAlign.Center, lineHeight = base.lineHeight * 1.6f)
                 BlockKind.Verse -> ParagraphStyle(textIndent = TextIndent(firstLine = 1.em, restLine = 1.em))
                 BlockKind.Caption -> ParagraphStyle(textAlign = TextAlign.Center)
+                BlockKind.Image -> ParagraphStyle(textAlign = TextAlign.Center, lineHeight = imageHeights[i] ?: base.lineHeight)
             }
             addStyle(paragraph, start, if (i < blocks.lastIndex) end + 1 else end)
             when (block.kind) {
                 BlockKind.Heading -> addStyle(SpanStyle(fontSize = base.fontSize * 1.2f, fontWeight = FontWeight.Medium), start, end)
                 BlockKind.Caption -> addStyle(SpanStyle(fontStyle = FontStyle.Italic, color = captionColor, fontSize = base.fontSize * 0.85f), start, end)
+                BlockKind.Image -> addStyle(SpanStyle(color = Color.Transparent), start, end)
                 else -> Unit
             }
             block.spans.forEach { span ->

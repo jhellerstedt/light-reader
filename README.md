@@ -11,13 +11,14 @@ Works offline, with no account and nothing tracked. Copy-protected books from Ki
 > book's chapters under their parts. The page fills the screen; a centre tap shows the reading controls,
 > and a first-run walkthrough shows the taps. "Reader" on the Shelf opens About, which lists where to
 > find books without copy protection. A book opens on its page in about a tenth of a second, even
-> War and Peace, while the rest of it loads behind the page. Next: illustrations.
+> War and Peace, while the rest of it loads behind the page. Illustrations show on the page, and a tap
+> opens one full screen.
 > Not yet signed or listed by Light. A Light Phone III tool built on [Light's SDK](https://github.com/lightphone/light-sdk).
 
 <p>
   <img src="docs/screenshots/chapter-opening.png" width="30%" alt="Chapter one opening: its heading above the first paragraph, the page filling the screen with nothing else on it">
   <img src="docs/screenshots/controls.png" width="30%" alt="The reading controls over a page of War and Peace: back, the running head 'Part III: 1805' over the chapter 'I', and the Contents icon at the top; A−, the minutes left in the chapter and A+ at the bottom">
-  <img src="docs/screenshots/caption.png" width="30%" alt="An illustration's description shown as a grey italic caption, followed by the story text">
+  <img src="docs/screenshots/image.png" width="30%" alt="A line drawing of the Bennet family drawn white on black across the column, its caption under it, then the heading CHAPTER II. and the chapter's first lines">
 </p>
 
 <p>
@@ -30,8 +31,8 @@ Works offline, with no account and nothing tracked. Copy-protected books from Ki
   <img src="docs/screenshots/contents.png" width="30%" alt="Contents of War and Peace: 'Part III: 1805' as a heading above its chapters, Chapter I marked 'you’re here'">
 </p>
 
-<sub>Reading, the first-run walkthrough and Contents on a Light Phone III; the Shelf and a Catalogue on the
-emulator at the LP3's size. Book text is set in Literata; illustrations appear as their descriptions for now.</sub>
+<sub>Reading, the first-run walkthrough and Contents on a Light Phone III; the Shelf, a Catalogue and the illustrated
+page on the emulator at the LP3's size. Book text is set in Literata; illustrations are drawn in greyscale, line art inverted on black.</sub>
 
 ## Where to find DRM-free books
 

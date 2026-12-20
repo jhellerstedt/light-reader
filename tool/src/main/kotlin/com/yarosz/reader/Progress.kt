@@ -21,6 +21,7 @@ const val READING_HIDE_CONTROLS = "Hide controls"
 const val HINT_NEXT = "Tap here for the next page"
 const val HINT_BACK = "Tap here to go back"
 const val HINT_CONTROLS = "Tap the middle for controls"
+const val READING_IMAGE = "Image"
 
 /** The reading speed, in words per minute, until the reader has given [MEASURED_AFTER] samples. */
 const val PRIOR_WPM = 230.0
@@ -48,7 +49,7 @@ const val SAMPLE_MAX_WPM = 600.0
 /**
  * Where every word of a Book's [spineItems] starts, found once when the Book opens (off the main thread),
  * so counting words on a turn reads no text (ADR 0007). A word is a whitespace-separated run of a Spine
- * item's text; it counts where it starts.
+ * item's text; it counts where it starts. A picture ([IMAGE_CHAR]) is no word.
  */
 class WordIndex(spineItems: List<SpineItem>) {
     private val starts: List<IntArray> = spineItems.map { wordStarts(it.text) }
@@ -65,11 +66,13 @@ class WordIndex(spineItems: List<SpineItem>) {
     }
 }
 
+private fun Char.isGap() = isWhitespace() || this == IMAGE_CHAR
+
 private fun wordStarts(text: String): IntArray {
     var starts = IntArray(16)
     var count = 0
     for (i in text.indices) {
-        if (!text[i].isWhitespace() && (i == 0 || text[i - 1].isWhitespace())) {
+        if (!text[i].isGap() && (i == 0 || text[i - 1].isGap())) {
             if (count == starts.size) starts = starts.copyOf(count * 2)
             starts[count++] = i
         }

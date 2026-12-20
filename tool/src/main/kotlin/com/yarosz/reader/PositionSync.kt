@@ -94,10 +94,13 @@ fun OpenBook.syncedPosition(point: SpinePoint, itemrefs: List<String>, readAt: L
     val text = item.text
     val char = point.char.coerceIn(0, text.length)
     val fragment = itemrefs.indexOf(item.spineId) + 1
-    val before = text.substring(maxOf(0, char - 2 * SYNC_CONTEXT_CHARS), char).replace(WHITESPACE_RUN, " ").takeLast(SYNC_CONTEXT_CHARS)
-    val after = text.substring(char, minOf(text.length, char + 2 * SYNC_CONTEXT_CHARS)).replace(WHITESPACE_RUN, " ").take(SYNC_CONTEXT_CHARS)
+    val before = text.substring(maxOf(0, char - 2 * SYNC_CONTEXT_CHARS), char).contextText().takeLast(SYNC_CONTEXT_CHARS)
+    val after = text.substring(char, minOf(text.length, char + 2 * SYNC_CONTEXT_CHARS)).contextText().take(SYNC_CONTEXT_CHARS)
     return SyncedPosition("/body/DocFragment[${fragment.coerceAtLeast(1)}]/body", progressAt(point), before, after, readAt)
 }
+
+/** Text as other readers see it: whitespace runs as one space, pictures ([IMAGE_CHAR]) as whitespace. */
+private fun String.contextText() = replace(IMAGE_CHAR, ' ').replace(WHITESPACE_RUN, " ")
 
 private val DOC_FRAGMENT = Regex("DocFragment\\[(\\d+)]")
 private val CFI_SPINE = Regex("^epubcfi\\(/6/(\\d+)(?:\\[([^\\]]*)])?")
@@ -119,7 +122,7 @@ internal fun OpenBook.pointAtShare(percentage: Double): SpinePoint {
     return SpinePoint(item, (target - charsBefore[item]).toInt().coerceIn(0, spineItems[item].text.length))
 }
 
-/** [text] without its whitespace, and each kept character's offset in [text]. */
+/** [text] without its whitespace and pictures, and each kept character's offset in [text]. */
 private class Stripped(text: String) {
     val at: IntArray
     val chars: String
@@ -127,7 +130,7 @@ private class Stripped(text: String) {
     init {
         val offsets = IntArray(text.length)
         val kept = StringBuilder(text.length)
-        text.forEachIndexed { i, c -> if (!c.isWhitespace()) { offsets[kept.length] = i; kept.append(c) } }
+        text.forEachIndexed { i, c -> if (!c.isWhitespace() && c != IMAGE_CHAR) { offsets[kept.length] = i; kept.append(c) } }
         at = offsets.copyOf(kept.length)
         chars = kept.toString()
     }

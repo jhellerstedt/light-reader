@@ -80,6 +80,9 @@ class ReaderViewModel(
     val book = MutableStateFlow<OpenBook?>(null)
     val status = MutableStateFlow(READING_OPENING)
 
+    /** The Book's pictures, decoded as the Pages and the full-screen view draw them. */
+    val images = BookImages(file, viewModelScope, io)
+
     /**
      * Whether the reading view shows "Opening…" (DESIGN.md "Reading"): only once an open has gone [OPENING_DELAY_MS]
      * without the Book being in, blank until then, and from then for at least [OPENING_MIN_SHOWN_MS], holding the
@@ -811,6 +814,7 @@ class ReaderViewModel(
 
     override fun onCleared() {
         saver.flush()
+        images.close()
         super.onCleared()
     }
 
