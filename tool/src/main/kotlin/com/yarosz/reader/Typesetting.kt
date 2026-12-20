@@ -24,6 +24,12 @@ const val LINE_HEIGHT = 1.35f
 const val TAP_BACK_WIDTH = 0.30f
 const val TAP_CONTROLS_WIDTH = 0.25f
 
+/**
+ * The share of the Page's height at its top, and again at its bottom, where the centre zone always shows the
+ * controls, an Image there or not, so a Page an Image fills still has a way to them (DESIGN.md "Reading").
+ */
+const val TAP_CONTROLS_STRIP = 0.15f
+
 /** The rule between the controls and the Page. */
 val CONTROLS_RULE = 1.dp
 

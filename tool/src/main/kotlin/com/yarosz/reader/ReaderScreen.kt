@@ -281,30 +281,29 @@ class ReaderScreen(
                 drawPage(shown, colors.content, dark) { viewModel.images.get(it.image, it.width.roundToInt()) }
                 viewModel.drawn(shown)
             }
-            if (!atEnd && !controls && hint == null) ImageTargets(shown, widthPx)
+            if (!atEnd && !controls && hint == null) ImageTargets(shown, widthPx, pageHeightPx)
         }
     }
 
     /**
      * A button over each picture on the Page where it lies in the centre tap zone (DESIGN.md "Reading"), which
-     * opens it full screen ([ImageScreen]) instead of showing the controls; the rest of the picture is the side
-     * zones', which turn. [contentWidthPx] is the Page's width, the screen's less its side margins.
+     * opens it full screen ([ImageScreen]) instead of showing the controls, but for the strips at the Page's top
+     * and bottom ([imageTapArea]); the rest of the picture is the side zones', which turn. [contentWidthPx] is the
+     * Page's width, the screen's less its side margins, and [pageHeightPx] its height.
      */
     @Composable
-    private fun ImageTargets(shown: Shown<WindowLayout>, contentWidthPx: Int) {
+    private fun ImageTargets(shown: Shown<WindowLayout>, contentWidthPx: Int, pageHeightPx: Int) {
         val density = LocalDensity.current
         val margin = with(density) { SIDE_MARGIN.toPx() }
         val screenWidth = contentWidthPx + 2 * margin
         val left = screenWidth * TAP_BACK_WIDTH - margin
         val right = screenWidth * (TAP_BACK_WIDTH + TAP_CONTROLS_WIDTH) - margin
         for ((placed, rect) in shown.imagesOnPage()) {
-            val from = maxOf(rect.left, left)
-            val to = minOf(rect.right, right)
-            if (to <= from) continue
+            val area = imageTapArea(rect, left, right, pageHeightPx.toFloat()) ?: continue
             Box(
                 Modifier
-                    .offset { IntOffset(from.roundToInt(), rect.top.roundToInt()) }
-                    .size(with(density) { (to - from).toDp() }, with(density) { rect.height.toDp() })
+                    .offset { IntOffset(area.left.roundToInt(), area.top.roundToInt()) }
+                    .size(with(density) { area.width.toDp() }, with(density) { area.height.toDp() })
                     .semantics { contentDescription = imageLabel(placed.image) }
                     .lightClickable(hapticsEnabled = false, role = Role.Button) { openImage(placed.image) }
             )
@@ -542,6 +541,16 @@ internal fun Shown<WindowLayout>.imagesOnPage(): List<Pair<PlacedImage, Rect>> {
         y += band.bottom - band.top
     }
     return found
+}
+
+/**
+ * Where a tap opens the Image drawn at [image] on a Page [pageHeight] tall: the part of it between [left] and
+ * [right], the centre zone, outside the [TAP_CONTROLS_STRIP] at the Page's top and bottom; null when none is.
+ */
+internal fun imageTapArea(image: Rect, left: Float, right: Float, pageHeight: Float): Rect? {
+    val strip = pageHeight * TAP_CONTROLS_STRIP
+    val area = Rect(maxOf(image.left, left), maxOf(image.top, strip), minOf(image.right, right), minOf(image.bottom, pageHeight - strip))
+    return area.takeIf { it.width > 0f && it.height > 0f }
 }
 
 /** Takes the taps on the controls' blocks, so one missing a button does nothing rather than hiding the controls. */

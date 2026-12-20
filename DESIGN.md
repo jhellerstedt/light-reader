@@ -176,8 +176,10 @@ until a centre tap shows the controls, but for the first-run hint (below). The s
 columns, margins included: a tap in the left 30% turns back, one in the right 45% turns forward, and one in
 the 25% between shows the controls (`Typesetting.kt`); to a screen reader they are the buttons "Previous
 page", "Show controls" and "Next page". They are there once a Page or the end page shows, and not while the
-controls show. Over an Image, the part of it in the centre column opens the Image view instead (below);
-the side columns still turn, so a Page filled by an Image turns as any other. To a screen reader that part
+controls show. Over an Image, the part of it in the centre column opens the Image view instead (below),
+but for the top and bottom 15% of the Page, where the centre column always shows the controls, so a Page an
+Image fills still reaches them (`TAP_CONTROLS_STRIP`); the side columns still turn, so a Page filled by an
+Image turns as any other. To a screen reader that part
 is the button "Image: " and its alt text, or "Image" when it has none; it isn't there while the controls or
 the first-run hint show. The volume keys turn too, down forward and up back. A Page goes by its start, or, when a
 Chapter starts later in its first line (a table of contents may point mid-line, or at a Part's heading

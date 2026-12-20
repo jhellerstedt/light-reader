@@ -1,5 +1,6 @@
 package com.yarosz.reader
 
+import androidx.compose.ui.geometry.Rect
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
@@ -130,6 +131,21 @@ class ImagesTest {
         assertFalse(isDropCap("“"))
         assertFalse(isDropCap("Mr. Collins"))
         assertFalse(isDropCap("Fig"))
+    }
+
+    @Test
+    fun `a tap opens an Image only in the centre zone, never in the strips at the Page's top and bottom`() {
+        val page = 1000f
+        assertEquals(
+            Rect(300f, 150f, 550f, 850f),
+            imageTapArea(Rect(0f, 0f, 1000f, 1000f), 300f, 550f, page),
+        )
+        assertEquals(
+            Rect(300f, 400f, 550f, 600f),
+            imageTapArea(Rect(0f, 400f, 1000f, 600f), 300f, 550f, page),
+        )
+        assertNull(imageTapArea(Rect(0f, 860f, 1000f, 1000f), 300f, 550f, page))
+        assertNull(imageTapArea(Rect(600f, 200f, 900f, 600f), 300f, 550f, page))
     }
 
     @Test

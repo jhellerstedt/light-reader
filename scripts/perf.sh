@@ -464,7 +464,9 @@ back_zone=$(coords '~Previous page  \(')
 show_zone=$(coords '~Show controls  \(')
 next_zone=$(coords '~Next page  \(')
 [ -n "$back_zone" ] && [ -n "$show_zone" ] && [ -n "$next_zone" ] || die "the tap zones are not on screen"
-tap "$show_zone"
+# Near the zone's top (its centre is mid-height): an Image under the centre opens it there, the top strip never.
+read -r show_x show_y <<<"$show_zone"
+tap "$show_x $((show_y / 8))"
 sleep 1.5
 tree=$(mise run ui)
 plus=$(coords '"A\+"( |$)')

@@ -280,7 +280,8 @@ Ordered. Each item ends on its _done-when_.
   art inverted in the dark theme. A headpiece in a heading comes before it and keeps with it; its Chapter
   starts at the headpiece. Any other `<img>` is its alt text, so drop caps read "THE" again. The cover is
   skipped; a Spine item of only an Image is kept. A centre-column tap on an Image opens the Image view
-  (fit, pinch to 4×, double tap 2×, back). The placeholder (U+FFFC) is no word and never in the text sent
+  (fit, pinch to 4×, double tap 2×, back); the top and bottom 15% of the centre column always show the
+  controls, so a Page an Image fills still reaches them (found by `perf.sh`, whose centre tap opened a plate). The placeholder (U+FFFC) is no word and never in the text sent
   to OPDShelf. `PREFER_IMAGES_EDITION` is true. Emulator: Pride and Prejudice's images Edition shows its
   plates and headpieces inverted on black, and the Image view zooms and returns. _Open:_ `mise run perf`
   on an illustrated Book on the LP3; the LP3's light theme on a photograph.
