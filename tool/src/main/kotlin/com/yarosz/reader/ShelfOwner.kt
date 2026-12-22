@@ -390,6 +390,20 @@ class ShelfOwner(
         }
     }
 
+    /**
+     * The order to fetch [url] in when it is the Articles feed of a server known to be OPDShelf (one of its feeds
+     * declared OPDShelf's namespace); null for any other page.
+     */
+    suspend fun articleOrder(url: HttpsUrl): ArticleOrder? {
+        loaded.await()
+        return saver.data.settings.articleOrder.takeIf { isArticlesFeed(url) && url.origin in positionSync.origins }
+    }
+
+    /** Keeps [order] as the order OPDShelf's Articles list opens in. */
+    fun setArticleOrder(order: ArticleOrder) {
+        saver.change { it.copy(settings = it.settings.copy(articleOrder = order)) }
+    }
+
     /** Whether the Book [identifier]'s reading position syncs: it came from an OPDShelf the reader is signed in to. */
     fun syncs(identifier: String): Boolean = positionSync.syncs(saver.data.books[identifier]?.source)
 

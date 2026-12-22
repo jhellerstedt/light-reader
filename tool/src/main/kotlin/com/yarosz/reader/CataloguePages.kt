@@ -86,6 +86,22 @@ private fun listing(entries: List<CatalogueEntry>, page: CataloguePage, fetched:
     return PageState.Listing(all, search, next, seen)
 }
 
+/** How OPDShelf's Articles list is ordered (DESIGN.md "Catalogues"): as OPDShelf sends it, or only those not started, oldest saved first. */
+enum class ArticleOrder { All, UnreadOldestFirst }
+
+/** Whether [url] is OPDShelf's Articles feed (`/opds/articles`), whatever its query. */
+fun isArticlesFeed(url: HttpsUrl): Boolean =
+    url.value.substringBefore('#').substringBefore('?').trimEnd('/').endsWith(OPDSHELF_ARTICLES_PATH)
+
+/** OPDShelf's Articles feed at [url] in [order]: OPDShelf filters and sorts it, and its "More" pages keep both. */
+fun articlesUrl(url: HttpsUrl, order: ArticleOrder): HttpsUrl {
+    val bare = url.value.substringBefore('#').substringBefore('?')
+    val query = if (order == ArticleOrder.UnreadOldestFirst) "?status=unread&sort=date-asc" else ""
+    return HttpsUrl.parse(bare + query) ?: url
+}
+
+private const val OPDSHELF_ARTICLES_PATH = "/opds/articles"
+
 /** Where tapping an entry of a list goes: its detail page when it has a download, else the feed it opens, else nowhere. */
 fun entryTarget(entry: CatalogueEntry): PageSource? = when {
     entry.download != null -> PageSource.Entry(entry)

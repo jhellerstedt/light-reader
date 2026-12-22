@@ -3,6 +3,7 @@ package com.yarosz.reader
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
@@ -193,6 +194,27 @@ class ReadingDataTest {
             val settings = decodeReadingData("{\"settings\": {\"fontSize\": 30, \"readingHintDismissed\": $value}}").getOrThrow().settings
             assertEquals(Settings(30f), settings, value)
         }
+    }
+
+    @Test
+    fun `the article order is written only when it isn't all, reads back, and anything unknown reads as all`() {
+        val all = Json.parseToJsonElement(ReadingData().encode()).jsonObject.getValue("settings").jsonObject
+        assertFalse("articleOrder" in all)
+        val unread = ReadingData(settings = Settings(articleOrder = ArticleOrder.UnreadOldestFirst))
+        val written = Json.parseToJsonElement(unread.encode()).jsonObject.getValue("settings").jsonObject
+        assertEquals(JsonPrimitive("unread-oldest-first"), written.getValue("articleOrder"))
+        assertEquals(unread, decodeReadingData(unread.encode()).getOrThrow())
+        listOf("\"newest\"", "true", "1", "null", "[\"all\"]").forEach { value ->
+            val settings = decodeReadingData("{\"settings\": {\"fontSize\": 30, \"articleOrder\": $value}}").getOrThrow().settings
+            assertEquals(Settings(30f), settings, value)
+        }
+    }
+
+    @Test
+    fun `merge takes the article order from mine`() {
+        val disk = ReadingData(settings = Settings(articleOrder = ArticleOrder.UnreadOldestFirst))
+        assertEquals(ArticleOrder.All, merge(disk, ReadingData()).settings.articleOrder)
+        assertEquals(ArticleOrder.UnreadOldestFirst, merge(ReadingData(), disk).settings.articleOrder)
     }
 
     @Test

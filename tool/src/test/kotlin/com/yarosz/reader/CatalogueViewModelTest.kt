@@ -103,6 +103,58 @@ class CatalogueViewModelTest {
             },
         )[T::class.java]
 
+    private val shelf = Catalogue("My shelf", url("https://shelf.example.org/"))
+    private val articles = url("https://shelf.example.org/opds/articles")
+    private val unreadArticles = url("https://shelf.example.org/opds/articles?status=unread&sort=date-asc")
+
+    /** An OPDShelf feed (it declares OPDShelf's namespace) titled [title], with an entry per title in [entries]. */
+    private fun opdshelfFeed(title: String, vararg entries: String) = (
+        """<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opdshelf="$OPDSHELF_NAMESPACE"><title>$title</title>""" +
+            entries.joinToString("") { """<entry><title>$it</title><id>urn:$it</id><link rel="subsection" href="/opds/x" type="application/atom+xml"/></entry>""" } + "</feed>"
+        ).toByteArray()
+
+    private fun articlesPage(): CataloguePageViewModel {
+        answers[shelf.url.value] = Answer(body = opdshelfFeed("OPDShelf"))
+        answers[articles.value] = Answer(body = opdshelfFeed("Articles", "Saved today", "Saved last week"))
+        answers[unreadArticles.value] = Answer(body = opdshelfFeed("Articles", "Unread from last month", "Unread from last week"))
+        page(PageSource.Root, shelf)
+        return page(PageSource.Feed(articles, popularEntry().copy(title = "Articles")), shelf)
+    }
+
+    @Test
+    fun `OPDShelf's Articles list switches to unread oldest first, and opens that way next time`() {
+        val list = articlesPage()
+        assertEquals(ArticleOrder.All, list.articleOrder.value)
+        assertEquals(articles, transport.asked.last())
+        list.orderArticles(ArticleOrder.UnreadOldestFirst)
+        settle()
+        assertEquals(unreadArticles, transport.asked.last())
+        assertEquals(listOf("Unread from last month", "Unread from last week"), (list.state.value as PageState.Listing).entries.map { it.title })
+        owner().saver.flush()
+        settle()
+        assertEquals(ArticleOrder.UnreadOldestFirst, stored().settings.articleOrder)
+
+        val again = page(PageSource.Feed(articles, popularEntry()), shelf)
+        assertEquals(ArticleOrder.UnreadOldestFirst, again.articleOrder.value)
+        assertEquals(unreadArticles, transport.asked.last())
+        again.orderArticles(ArticleOrder.All)
+        settle()
+        assertEquals(articles, transport.asked.last())
+        assertEquals(listOf("Saved today", "Saved last week"), (again.state.value as PageState.Listing).entries.map { it.title })
+    }
+
+    @Test
+    fun `no other page has an article order, not even an articles path on a server that isn't OPDShelf`() {
+        val other = url("https://books.example.org/opds/articles")
+        answers[other.value] = Answer(body = """<feed xmlns="http://www.w3.org/2005/Atom"><title>Articles</title></feed>""".toByteArray())
+        val list = page(PageSource.Feed(other, popularEntry()), Catalogue("Home", home))
+        assertEquals(null, list.articleOrder.value)
+        list.orderArticles(ArticleOrder.UnreadOldestFirst)
+        settle()
+        assertEquals(listOf(other), transport.asked)
+        assertEquals(null, page(PageSource.Root).articleOrder.value)
+    }
+
     @Test
     fun `a Catalogue's root lists its entries and its search`() {
         val root = page(PageSource.Root)

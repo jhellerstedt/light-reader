@@ -1,6 +1,10 @@
 package com.yarosz.reader
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -8,12 +12,16 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.viewModelScope
 import com.thelightphone.sdk.LightScreen
 import com.thelightphone.sdk.LightViewModel
 import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
+import com.thelightphone.sdk.ui.LightThemeTokens
+import com.thelightphone.sdk.ui.designVerticalPxToDp
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,7 +53,11 @@ class CataloguePageViewModel(
         if (snapshot != null && state is PageState.Book) bookDetail(snapshot, state.entries, failure, shipped) else null
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** The order of OPDShelf's Articles list when this page is it; null on any other page. */
+    val articleOrder = MutableStateFlow<ArticleOrder?>(null)
+
     private var loading: Job? = null
+    private var paging: Job? = null
 
     init {
         load()
@@ -62,9 +74,13 @@ class CataloguePageViewModel(
         loading = viewModelScope.launch {
             state.value = when (val url = pageUrl()) {
                 is Fetched.Failed -> PageState.Failed(url.reason)
-                is Fetched.Ok -> when (val fetched = owner.fetchPage(url.value, search = source is PageSource.Search, trying = signIn)) {
-                    is Fetched.Ok -> pageState(fetched.value, source, url.value).also { if (signIn != null) owner.signIn(url.value, signIn) }
-                    is Fetched.Failed -> PageState.Failed(fetched.reason, signInRejected = signIn != null && fetched.reason == HttpError(401))
+                is Fetched.Ok -> {
+                    val order = owner.articleOrder(url.value).also { articleOrder.value = it }
+                    val fetching = order?.let { articlesUrl(url.value, it) } ?: url.value
+                    when (val fetched = owner.fetchPage(fetching, search = source is PageSource.Search, trying = signIn)) {
+                        is Fetched.Ok -> pageState(fetched.value, source, fetching).also { if (signIn != null) owner.signIn(url.value, signIn) }
+                        is Fetched.Failed -> PageState.Failed(fetched.reason, signInRejected = signIn != null && fetched.reason == HttpError(401))
+                    }
                 }
             }
         }
@@ -92,13 +108,23 @@ class CataloguePageViewModel(
         val next = listing.next ?: return
         if (listing.more == More.Loading) return
         state.value = listing.copy(more = More.Loading)
-        viewModelScope.launch {
+        paging = viewModelScope.launch {
             val current = state.value as? PageState.Listing ?: return@launch
             state.value = when (val fetched = owner.fetchPage(next, search = source is PageSource.Search)) {
                 is Fetched.Ok -> appendPage(current, fetched.value, next)
                 is Fetched.Failed -> current.copy(more = More.Failed(fetched.reason))
             }
         }
+    }
+
+    /** Shows OPDShelf's Articles list in [order], kept for the next time it opens, fetching it afresh. */
+    fun orderArticles(order: ArticleOrder) {
+        if (articleOrder.value == null || articleOrder.value == order) return
+        owner.setArticleOrder(order)
+        articleOrder.value = order
+        loading?.cancel()
+        paging?.cancel()
+        load()
     }
 
     /** "Add to Shelf", "Download again" or "Retry". */
@@ -127,7 +153,9 @@ class CataloguePageScreen(
     override fun Content() {
         val state by viewModel.state.collectAsState()
         val detail by viewModel.detail.collectAsState()
+        val articleOrder by viewModel.articleOrder.collectAsState()
         BackScreen(title = pageTitle(catalogue, source), onBack = { goBack() }) {
+            articleOrder?.let { ArticleOrderRow(it, viewModel::orderArticles) }
             when (val shown = state) {
                 PageState.Loading -> SecondaryLine(PAGE_LOADING, rowPadding())
                 is PageState.Failed -> if (shown.reason == HttpError(401)) {
@@ -155,6 +183,9 @@ class CataloguePageScreen(
                     if (terms.isNotBlank()) openPage(PageSource.Search(search, terms.trim()))
                 }
             }
+        }
+        if (listing.entries.isEmpty() && viewModel.articleOrder.value == ArticleOrder.UnreadOldestFirst) {
+            SecondaryLine(ARTICLES_NONE_UNREAD, rowPadding())
         }
         listing.entries.forEach { entry ->
             val target = entryTarget(entry)
@@ -192,5 +223,27 @@ class CataloguePageScreen(
             TextAction(label, onClick)
             note?.let { SecondaryLine(it, Modifier.padding(start = 1f.gridUnitsAsDp())) }
         }
+    }
+}
+
+/**
+ * The order of OPDShelf's Articles list, over a rule like the search field's: "All" and "Unread, oldest first",
+ * the one showing in the content colour and the other in secondary text; a tap on the other shows the list that way.
+ */
+@Composable
+private fun ArticleOrderRow(order: ArticleOrder, onOrder: (ArticleOrder) -> Unit) {
+    Column(rowPadding()) {
+        Row {
+            listOf(ArticleOrder.All to ARTICLES_ALL, ArticleOrder.UnreadOldestFirst to ARTICLES_UNREAD_OLDEST_FIRST).forEach { (choice, label) ->
+                TextAction(
+                    label,
+                    { onOrder(choice) },
+                    Modifier.padding(end = 2f.gridUnitsAsDp()).semantics { selected = choice == order },
+                    lighten = choice != order,
+                )
+            }
+        }
+        Spacer(Modifier.height(0.5f.gridUnitsAsDp()))
+        Spacer(Modifier.fillMaxWidth().height(3f.designVerticalPxToDp()).background(LightThemeTokens.colors.contentSecondary))
     }
 }

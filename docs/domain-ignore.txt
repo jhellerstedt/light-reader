@@ -306,3 +306,6 @@ What is sent
 Further on
 Earlier on
 Light Phone III
+
+# OPDShelf's Articles list order: a UI choice in DESIGN.md "Catalogues", built on the glossary's Article.
+ArticleOrder
