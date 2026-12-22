@@ -23,11 +23,12 @@ private const val TAG = "Reader"
  * a page turn creates a fresh Place, so a newer build's Place-level extras describe the old Place and
  * are dropped with it. Extras at the top level, in settings, and on a Book survive.
  *
- * Fields added since schema 1: `catalogues` (N3), a Place's `progress` (N4), `settings.fontSize`, and
- * `settings.readingHintDismissed`. `progress` is how far through the Book the Place is, for the Shelf's
+ * Fields added since schema 1: `catalogues` (N3), a Place's `progress` (N4), `settings.fontSize`,
+ * `settings.readingHintDismissed`, and `settings.articleOrder`. `progress` is how far through the Book the Place is, for the Shelf's
  * percent; the minutes left in a Chapter are never stored, because they depend on the reader's speed.
  * `fontSize` is the font size in sp; `fontStep` keeps its meaning beside it (see [Settings]).
  * `readingHintDismissed` is whether the reader has finished the first-run hint (DESIGN.md "Reading").
+ * `articleOrder` is how OPDShelf's Articles list is ordered, `all` or `unread-oldest-first` (DESIGN.md "Catalogues").
  */
 const val CURRENT_SCHEMA = 1
 
@@ -86,11 +87,13 @@ data class Book(
  * The reader's settings. [fontSize] is the reading font size in sp, one of [FONT_SIZES]. The file stores it
  * as `fontSize` and, for older builds, as `fontStep`, the nearest size's index in [LEGACY_FONT_SIZES].
  * [readingHintDismissed] is whether the reader has finished the first-run hint, which then never shows again.
+ * [articleOrder] is the order OPDShelf's Articles list opens in.
  */
 data class Settings(
     val fontSize: Float = FONT_SIZES[DEFAULT_FONT_STEP],
     val readingHintDismissed: Boolean = false,
     val extras: Map<String, JsonElement> = emptyMap(),
+    val articleOrder: ArticleOrder = ArticleOrder.All,
 )
 
 /**
@@ -379,7 +382,8 @@ private val LINE_BREAK_RUN = Regex("\n+")
  * twice changes nothing.
  * - schemaVersion: the higher, so an older build never downgrades the file.
  * - books: both sides' Books. For a Book on both sides, see [mergeBook].
- * - settings: fontSize and fontStep together from [mine], and readingHintDismissed true if either side's is;
+ * - settings: fontSize and fontStep together, and articleOrder, from [mine], and readingHintDismissed true if
+ *   either side's is;
  *   unknown fields from both, [mine] winning a clash.
  * - catalogues: both sides' records; for a Catalogue on both sides, see [mergeRecord]. A removal is a
  *   record too, so it survives a merge with a file that still lists the Catalogue, and adding it
@@ -396,6 +400,7 @@ fun merge(disk: ReadingData, mine: ReadingData): ReadingData = ReadingData(
     settings = Settings(
         fontSize = mine.settings.fontSize,
         readingHintDismissed = disk.settings.readingHintDismissed || mine.settings.readingHintDismissed,
+        articleOrder = mine.settings.articleOrder,
         extras = disk.settings.extras + mine.settings.extras,
     ),
     catalogues = (disk.catalogues.keys + mine.catalogues.keys).associateWith { key ->
@@ -451,7 +456,7 @@ private val Book.placeTime get() = place?.updatedAt ?: Long.MIN_VALUE
 private val prettyJson = Json { prettyPrint = true }
 
 private val TOP_FIELDS = setOf("schemaVersion", "settings", "books", "catalogues")
-private val SETTINGS_FIELDS = setOf("fontSize", "fontStep", "readingHintDismissed")
+private val SETTINGS_FIELDS = setOf("fontSize", "fontStep", "readingHintDismissed", "articleOrder")
 private val ENTRY_FIELDS = setOf("title", "file", "place", "finished", "onShelf", "author", "source", "addedAt")
 private val PLACE_FIELDS = setOf("spineId", "block", "offset", "snippet", "updatedAt", "progress")
 private val CATALOGUE_FIELDS = setOf("name", "url", "removed", "updatedAt")
@@ -470,7 +475,7 @@ private fun legacyFontStep(size: Float) = nearestFontStep(size, LEGACY_FONT_SIZE
  * The file's text. Absent Places, progress, files, authors, sources, dates, names and URLs are
  * omitted, and so is an empty `catalogues`; unknown fields are written back as they came. The font size
  * is written twice: as `fontSize`, a whole number where it is one, and as `fontStep` ([legacyFontStep]).
- * `readingHintDismissed` is always written, as a Book's `finished` is.
+ * `readingHintDismissed` is always written, as a Book's `finished` is; `articleOrder` only when it isn't `all`.
  */
 fun ReadingData.encode(): String = prettyJson.encodeToString(
     JsonElement.serializer(),
@@ -484,6 +489,7 @@ fun ReadingData.encode(): String = prettyJson.encodeToString(
             "fontSize" to JsonPrimitive(settings.fontSize.let { if (it % 1f == 0f) it.toInt() else it }),
             "fontStep" to JsonPrimitive(legacyFontStep(settings.fontSize)),
             "readingHintDismissed" to JsonPrimitive(settings.readingHintDismissed),
+            "articleOrder" to settings.articleOrder.takeIf { it != ArticleOrder.All }?.let { JsonPrimitive(ARTICLE_ORDER_NAMES.getValue(it)) },
         ),
         "books" to JsonObject(books.mapValues { (_, book) -> book.toJson() }),
         "catalogues" to catalogues.takeIf { it.isNotEmpty() }?.let { records ->
@@ -559,7 +565,8 @@ fun decodeReadingData(text: String): Result<ReadingData> = runCatching {
  * the list. A `fontSize` that isn't a finite number reads as absent; a `fontStep` that isn't an integer
  * is corruption, as before. 15 sp and 17 sp share `fontStep` 0, so after 15 sp an older build that moves
  * off 17 sp and back leaves a pair that still agrees, and it reads as 15 sp. A `readingHintDismissed` that
- * isn't a boolean reads as absent, false, so the worst a stray value does is show the hint once more.
+ * isn't a boolean reads as absent, false, so the worst a stray value does is show the hint once more. An
+ * `articleOrder` it doesn't know reads as `all`.
  */
 private fun JsonObject.toSettings(): Settings {
     val step = int("fontStep")?.coerceIn(LEGACY_FONT_SIZES.indices)
@@ -567,8 +574,12 @@ private fun JsonObject.toSettings(): Settings {
         ?.let { FONT_SIZES[nearestFontStep(it)] }
     val fontSize = size?.takeIf { step == null || legacyFontStep(it) == step } ?: step?.let(LEGACY_FONT_SIZES::get)
     val dismissed = (present("readingHintDismissed") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull ?: false
-    return Settings(fontSize ?: Settings().fontSize, dismissed, unknown(SETTINGS_FIELDS))
+    val articleOrder = (present("articleOrder") as? JsonPrimitive)?.takeIf { it.isString }?.content
+        ?.let { name -> ARTICLE_ORDER_NAMES.entries.firstOrNull { it.value == name }?.key } ?: ArticleOrder.All
+    return Settings(fontSize ?: Settings().fontSize, dismissed, unknown(SETTINGS_FIELDS), articleOrder)
 }
+
+private val ARTICLE_ORDER_NAMES = mapOf(ArticleOrder.All to "all", ArticleOrder.UnreadOldestFirst to "unread-oldest-first")
 
 private fun catalogueRecords(records: JsonObject): Map<CatalogueKey, CatalogueRecord> =
     records.entries.fold(emptyMap()) { read, (raw, value) ->

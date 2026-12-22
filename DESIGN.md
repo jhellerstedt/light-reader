@@ -557,6 +557,20 @@ Book downloaded from one signed in to shares its Place and Finished with it: sen
 hides or the Tool pauses, asked for once the Book is in (at most every 30 s), offered as a Synced position.
 Nothing on the Catalogues screen changes; a Book from any other Catalogue never syncs.
 
+**Articles.** OPDShelf's Articles list (its `/opds/articles` feed, on a Catalogue known to be OPDShelf) has
+a row over a rule at its top, as the search field has: "All" and "Unread, oldest first", the one showing
+in the content colour and the other in secondary text; a tap on the other fetches the list afresh that way.
+"All" is the list as OPDShelf sends it, newest saved first. "Unread, oldest first" asks OPDShelf for the
+articles not started, oldest saved first (`?status=unread&sort=date-asc`), and its "More" keeps both; with
+none it reads "No unread articles." Unread is OPDShelf's own: an article started on the phone drops out once
+its position reaches OPDShelf, as one started on KOReader does. Oldest is when the article was saved, the
+one date every article has; its publication date is known only when the page gave one. The choice is kept
+for the next time (`settings.articleOrder`), "All" by default. An OPDShelf build that serves its own "Unread
+articles" list (`/opds/articles/unread`, unread there meaning not finished) has the row on that list instead,
+reading "Newest first" and "Oldest first": the list is unread already, so the second only sorts
+(`?sort=date-asc`), in the same kept setting; with none, it reads "No unread articles." either way. No other
+page, and no other Catalogue, has it.
+
 **Stored.** `reading-data.json` gains `catalogues` (additive, ADR 0002): the reader's last change to
 each Catalogue, `{name, url, removed, updatedAt}`, keyed by the Catalogue's URL in one form. The key
 lowercases the host, drops the default port and the fragment, reads an empty path as "/" and ignores

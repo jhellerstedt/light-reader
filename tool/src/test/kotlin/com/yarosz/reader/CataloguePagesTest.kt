@@ -3,8 +3,10 @@ package com.yarosz.reader
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class CataloguePagesTest {
 
@@ -16,6 +18,32 @@ class CataloguePagesTest {
     private val bookPage = fixture("gutenberg-1342.xml", "https://www.gutenberg.org/ebooks/1342.opds")
     private val popularAt = url("https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads")
     private val newReleases = fixture("standardebooks-new-releases.xml", "https://standardebooks.org/feeds/atom/new-releases")
+
+    @Test
+    fun `OPDShelf's Articles feed is known by its path, and its order is a query OPDShelf answers`() {
+        val articles = HttpsUrl.parse("https://shelf.example.org/opds/articles")!!
+        assertTrue(isArticlesFeed(articles))
+        assertTrue(isArticlesFeed(HttpsUrl.parse("https://shelf.example.org/lib/opds/articles/?page=2")!!))
+        assertFalse(isArticlesFeed(HttpsUrl.parse("https://shelf.example.org/opds/books")!!))
+        assertFalse(isArticlesFeed(HttpsUrl.parse("https://shelf.example.org/opds/articles-old")!!))
+        val unread = articlesUrl(articles, ArticleOrder.UnreadOldestFirst)
+        assertEquals("https://shelf.example.org/opds/articles?status=unread&sort=date-asc", unread.value)
+        assertEquals(unread, articlesUrl(HttpsUrl.parse("https://shelf.example.org/opds/articles?page=3#top")!!, ArticleOrder.UnreadOldestFirst))
+        assertEquals(articles, articlesUrl(unread, ArticleOrder.All))
+    }
+
+    @Test
+    fun `an OPDShelf build's unread list is an Articles feed too, where the order only sorts`() {
+        val unread = HttpsUrl.parse("https://shelf.example.org/opds/articles/unread")!!
+        assertTrue(isArticlesFeed(unread))
+        assertTrue(isUnreadArticlesFeed(unread))
+        assertFalse(isUnreadArticlesFeed(HttpsUrl.parse("https://shelf.example.org/opds/articles")!!))
+        assertFalse(isArticlesFeed(HttpsUrl.parse("https://shelf.example.org/opds/articles/read")!!))
+        assertEquals("https://shelf.example.org/opds/articles/unread?sort=date-asc", articlesUrl(unread, ArticleOrder.UnreadOldestFirst).value)
+        assertEquals(unread, articlesUrl(HttpsUrl.parse("https://shelf.example.org/opds/articles/unread/?sort=date-asc")!!, ArticleOrder.All))
+        assertEquals(ARTICLES_NEWEST_FIRST to ARTICLES_OLDEST_FIRST, articleOrderLabels(unread))
+        assertEquals(ARTICLES_ALL to ARTICLES_UNREAD_OLDEST_FIRST, articleOrderLabels(HttpsUrl.parse("https://shelf.example.org/opds/articles")!!))
+    }
 
     @Test
     fun `a Gutenberg list entry opens its Book page, which shows as the Book's detail`() {

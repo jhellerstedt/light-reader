@@ -86,6 +86,40 @@ private fun listing(entries: List<CatalogueEntry>, page: CataloguePage, fetched:
     return PageState.Listing(all, search, next, seen)
 }
 
+/**
+ * How OPDShelf's Articles list is ordered (DESIGN.md "Catalogues"): as OPDShelf sends it, newest saved first, or
+ * unread and oldest saved first. On a list of only unread articles the second is just oldest first.
+ */
+enum class ArticleOrder { All, UnreadOldestFirst }
+
+/** [url]'s path, without its query and fragment or a trailing slash. */
+private fun pathOf(url: HttpsUrl) = url.value.substringBefore('#').substringBefore('?').trimEnd('/')
+
+/** Whether [url] is OPDShelf's list of unread articles (`/opds/articles/unread`, served by some OPDShelf builds). */
+fun isUnreadArticlesFeed(url: HttpsUrl): Boolean = pathOf(url).endsWith(OPDSHELF_ARTICLES_PATH + "/unread")
+
+/** Whether [url] is OPDShelf's Articles feed (`/opds/articles`) or its unread list, whatever its query. */
+fun isArticlesFeed(url: HttpsUrl): Boolean = pathOf(url).endsWith(OPDSHELF_ARTICLES_PATH) || isUnreadArticlesFeed(url)
+
+/**
+ * OPDShelf's Articles feed at [url] in [order]: OPDShelf filters and sorts it, and its "More" pages keep both. The
+ * unread list is already unread, so there it only sorts.
+ */
+fun articlesUrl(url: HttpsUrl, order: ArticleOrder): HttpsUrl {
+    val query = when {
+        order == ArticleOrder.All -> ""
+        isUnreadArticlesFeed(url) -> "?sort=date-asc"
+        else -> "?status=unread&sort=date-asc"
+    }
+    return HttpsUrl.parse(pathOf(url) + query) ?: url
+}
+
+/** The labels of [ArticleOrder.All] and [ArticleOrder.UnreadOldestFirst] on the Articles list at [url]. */
+fun articleOrderLabels(url: HttpsUrl): Pair<String, String> =
+    if (isUnreadArticlesFeed(url)) ARTICLES_NEWEST_FIRST to ARTICLES_OLDEST_FIRST else ARTICLES_ALL to ARTICLES_UNREAD_OLDEST_FIRST
+
+private const val OPDSHELF_ARTICLES_PATH = "/opds/articles"
+
 /** Where tapping an entry of a list goes: its detail page when it has a download, else the feed it opens, else nowhere. */
 fun entryTarget(entry: CatalogueEntry): PageSource? = when {
     entry.download != null -> PageSource.Entry(entry)

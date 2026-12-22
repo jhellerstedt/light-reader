@@ -274,6 +274,14 @@ Ordered. Each item ends on its _done-when_.
   OPDShelf Catalogue added before this build is known as one only once one of its feeds is fetched
   again: browse it once. _Open:_ a pull only on open and on return within the Tool (not on a timer),
   and no offer on the Shelf.
+- **Unread articles, oldest first, on the fork, stacked on the sync** (`feat/unread-articles`). OPDShelf's
+  Articles list (`/opds/articles` on a Catalogue known to be OPDShelf) gets "All" / "Unread, oldest first"
+  at its top; the second fetches `?status=unread&sort=date-asc`, so OPDShelf filters, sorts and pages it
+  (checked against OPDShelf 2.0.0 run locally: oldest saved first, rel=next keeps both). Oldest is when it
+  was saved: OPDShelf sorts by nothing else, and a publication date exists only when the page gave one.
+  Kept as `settings.articleOrder`. The owner's OPDShelf fork serves `/opds/articles/unread` (not finished)
+  and `/opds/articles/read`; on the unread list the row reads "Newest first" / "Oldest first" and only adds
+  `?sort=date-asc`. Checked on the LP3 against it: the list re-sorts oldest first, and reopens that way.
 
 **v1** = N1–N6. **v1.x:** images first (the drop caps' `<img>` inside a `<p>` fixed, then
 `PREFER_IMAGES_EDITION` flipped, with inverted line art), N7, the Standard Ebooks full catalogue if

@@ -54,6 +54,12 @@ never chooses. Editions can divide the text differently, so a Place moved to ano
 again by its text.
 _Avoid_: version, variant
 
+**Article**:
+A Book the reader's OPDShelf saved from a web page, listed on its own Articles list apart from the Books.
+On the phone it is a Book like any other once added to the Shelf. Unread means not started, as OPDShelf
+counts it.
+_Avoid_: post, clipping
+
 **Source** (of a Book):
 Where in a Catalogue a Book's file was last downloaded from. A Book whose file goes missing downloads
 again from its source; a Book with no source (one the reader imported) can only be removed. A Catalogue
