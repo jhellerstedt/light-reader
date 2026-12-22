@@ -33,6 +33,19 @@ class CataloguePagesTest {
     }
 
     @Test
+    fun `an OPDShelf build's unread list is an Articles feed too, where the order only sorts`() {
+        val unread = HttpsUrl.parse("https://shelf.example.org/opds/articles/unread")!!
+        assertTrue(isArticlesFeed(unread))
+        assertTrue(isUnreadArticlesFeed(unread))
+        assertFalse(isUnreadArticlesFeed(HttpsUrl.parse("https://shelf.example.org/opds/articles")!!))
+        assertFalse(isArticlesFeed(HttpsUrl.parse("https://shelf.example.org/opds/articles/read")!!))
+        assertEquals("https://shelf.example.org/opds/articles/unread?sort=date-asc", articlesUrl(unread, ArticleOrder.UnreadOldestFirst).value)
+        assertEquals(unread, articlesUrl(HttpsUrl.parse("https://shelf.example.org/opds/articles/unread/?sort=date-asc")!!, ArticleOrder.All))
+        assertEquals(ARTICLES_NEWEST_FIRST to ARTICLES_OLDEST_FIRST, articleOrderLabels(unread))
+        assertEquals(ARTICLES_ALL to ARTICLES_UNREAD_OLDEST_FIRST, articleOrderLabels(HttpsUrl.parse("https://shelf.example.org/opds/articles")!!))
+    }
+
+    @Test
     fun `a Gutenberg list entry opens its Book page, which shows as the Book's detail`() {
         val entry = popular.entries.first()
         val target = entryTarget(entry)

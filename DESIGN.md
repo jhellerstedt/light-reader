@@ -565,7 +565,11 @@ articles not started, oldest saved first (`?status=unread&sort=date-asc`), and i
 none it reads "No unread articles." Unread is OPDShelf's own: an article started on the phone drops out once
 its position reaches OPDShelf, as one started on KOReader does. Oldest is when the article was saved, the
 one date every article has; its publication date is known only when the page gave one. The choice is kept
-for the next time (`settings.articleOrder`), "All" by default. No other page, and no other Catalogue, has it.
+for the next time (`settings.articleOrder`), "All" by default. An OPDShelf build that serves its own "Unread
+articles" list (`/opds/articles/unread`, unread there meaning not finished) has the row on that list instead,
+reading "Newest first" and "Oldest first": the list is unread already, so the second only sorts
+(`?sort=date-asc`), in the same kept setting; with none, it reads "No unread articles." either way. No other
+page, and no other Catalogue, has it.
 
 **Stored.** `reading-data.json` gains `catalogues` (additive, ADR 0002): the reader's last change to
 each Catalogue, `{name, url, removed, updatedAt}`, keyed by the Catalogue's URL in one form. The key

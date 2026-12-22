@@ -279,10 +279,9 @@ Ordered. Each item ends on its _done-when_.
   at its top; the second fetches `?status=unread&sort=date-asc`, so OPDShelf filters, sorts and pages it
   (checked against OPDShelf 2.0.0 run locally: oldest saved first, rel=next keeps both). Oldest is when it
   was saved: OPDShelf sorts by nothing else, and a publication date exists only when the page gave one.
-  Kept as `settings.articleOrder`. _Blocked:_ the owner's OPDShelf (a build not on GitHub) lists "Unread
-  articles" and "Read articles" instead of `/opds/articles`, so the toggle never shows there; waiting on
-  that list's path from the owner, then likely "Oldest first" on it. No PR until then. _Open:_
-  screenshots against a real OPDShelf over HTTPS (the emulator has none).
+  Kept as `settings.articleOrder`. The owner's OPDShelf fork serves `/opds/articles/unread` (not finished)
+  and `/opds/articles/read`; on the unread list the row reads "Newest first" / "Oldest first" and only adds
+  `?sort=date-asc`. Checked on the LP3 against it: the list re-sorts oldest first, and reopens that way.
 
 **v1** = N1–N6. **v1.x:** images first (the drop caps' `<img>` inside a `<p>` fixed, then
 `PREFER_IMAGES_EDITION` flipped, with inverted line art), N7, the Standard Ebooks full catalogue if

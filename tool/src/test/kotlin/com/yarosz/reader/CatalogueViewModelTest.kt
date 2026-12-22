@@ -144,6 +144,23 @@ class CatalogueViewModelTest {
     }
 
     @Test
+    fun `an OPDShelf build's Unread articles list sorts oldest first in the same setting`() {
+        val unread = url("https://shelf.example.org/opds/articles/unread")
+        val oldest = url("https://shelf.example.org/opds/articles/unread?sort=date-asc")
+        answers[shelf.url.value] = Answer(body = opdshelfFeed("OPDShelf"))
+        answers[unread.value] = Answer(body = opdshelfFeed("Unread articles", "Newest", "Older"))
+        answers[oldest.value] = Answer(body = opdshelfFeed("Unread articles", "Older", "Newest"))
+        page(PageSource.Root, shelf)
+        val list = page(PageSource.Feed(unread, popularEntry()), shelf)
+        assertEquals(ArticleOrder.All, list.articleOrder.value)
+        assertEquals(ARTICLES_NEWEST_FIRST to ARTICLES_OLDEST_FIRST, list.articleLabels)
+        list.orderArticles(ArticleOrder.UnreadOldestFirst)
+        settle()
+        assertEquals(oldest, transport.asked.last())
+        assertEquals(listOf("Older", "Newest"), (list.state.value as PageState.Listing).entries.map { it.title })
+    }
+
+    @Test
     fun `no other page has an article order, not even an articles path on a server that isn't OPDShelf`() {
         val other = url("https://books.example.org/opds/articles")
         answers[other.value] = Answer(body = """<feed xmlns="http://www.w3.org/2005/Atom"><title>Articles</title></feed>""".toByteArray())

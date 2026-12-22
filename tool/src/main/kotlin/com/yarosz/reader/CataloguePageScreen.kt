@@ -56,6 +56,12 @@ class CataloguePageViewModel(
     /** The order of OPDShelf's Articles list when this page is it; null on any other page. */
     val articleOrder = MutableStateFlow<ArticleOrder?>(null)
 
+    /** The labels of the two [ArticleOrder]s on this page ([articleOrderLabels]), and whether every article on it is unread. */
+    var articleLabels = ARTICLES_ALL to ARTICLES_UNREAD_OLDEST_FIRST
+        private set
+    var onlyUnread = false
+        private set
+
     private var loading: Job? = null
     private var paging: Job? = null
 
@@ -75,6 +81,8 @@ class CataloguePageViewModel(
             state.value = when (val url = pageUrl()) {
                 is Fetched.Failed -> PageState.Failed(url.reason)
                 is Fetched.Ok -> {
+                    articleLabels = articleOrderLabels(url.value)
+                    onlyUnread = isUnreadArticlesFeed(url.value)
                     val order = owner.articleOrder(url.value).also { articleOrder.value = it }
                     val fetching = order?.let { articlesUrl(url.value, it) } ?: url.value
                     when (val fetched = owner.fetchPage(fetching, search = source is PageSource.Search, trying = signIn)) {
@@ -155,7 +163,7 @@ class CataloguePageScreen(
         val detail by viewModel.detail.collectAsState()
         val articleOrder by viewModel.articleOrder.collectAsState()
         BackScreen(title = pageTitle(catalogue, source), onBack = { goBack() }) {
-            articleOrder?.let { ArticleOrderRow(it, viewModel::orderArticles) }
+            articleOrder?.let { ArticleOrderRow(it, viewModel.articleLabels, viewModel::orderArticles) }
             when (val shown = state) {
                 PageState.Loading -> SecondaryLine(PAGE_LOADING, rowPadding())
                 is PageState.Failed -> if (shown.reason == HttpError(401)) {
@@ -184,7 +192,7 @@ class CataloguePageScreen(
                 }
             }
         }
-        if (listing.entries.isEmpty() && viewModel.articleOrder.value == ArticleOrder.UnreadOldestFirst) {
+        if (listing.entries.isEmpty() && (viewModel.onlyUnread || viewModel.articleOrder.value == ArticleOrder.UnreadOldestFirst)) {
             SecondaryLine(ARTICLES_NONE_UNREAD, rowPadding())
         }
         listing.entries.forEach { entry ->
@@ -227,14 +235,14 @@ class CataloguePageScreen(
 }
 
 /**
- * The order of OPDShelf's Articles list, over a rule like the search field's: "All" and "Unread, oldest first",
- * the one showing in the content colour and the other in secondary text; a tap on the other shows the list that way.
+ * The order of OPDShelf's Articles list, over a rule like the search field's: "All" and "Unread, oldest first", or on
+ * its unread list "Newest first" and "Oldest first" ([labels]), the one showing in the content colour and the other in secondary text; a tap on the other shows the list that way.
  */
 @Composable
-private fun ArticleOrderRow(order: ArticleOrder, onOrder: (ArticleOrder) -> Unit) {
+private fun ArticleOrderRow(order: ArticleOrder, labels: Pair<String, String>, onOrder: (ArticleOrder) -> Unit) {
     Column(rowPadding()) {
         Row {
-            listOf(ArticleOrder.All to ARTICLES_ALL, ArticleOrder.UnreadOldestFirst to ARTICLES_UNREAD_OLDEST_FIRST).forEach { (choice, label) ->
+            listOf(ArticleOrder.All to labels.first, ArticleOrder.UnreadOldestFirst to labels.second).forEach { (choice, label) ->
                 TextAction(
                     label,
                     { onOrder(choice) },
